@@ -8,7 +8,6 @@ INK = {"black": (28, 30, 34), "white": (247, 245, 238), "yellow": (240, 196, 25)
 
 FRAME = (250, 250, 248)        # white border
 FRAME_EDGE = (206, 208, 212)   # thin edge so the white frame reads on light backgrounds
-STAND = (214, 216, 220)
 
 
 def icon(size: int) -> Image.Image:
@@ -17,20 +16,17 @@ def icon(size: int) -> Image.Image:
     im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     u = S / 100
-    fx0, fy0, fx1, fy1 = 19 * u, 3 * u, 81 * u, 89 * u
+    fx0, fy0, fx1, fy1 = 20 * u, 4 * u, 80 * u, 92 * u
     # soft shadow
     sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).rounded_rectangle([fx0 + 2 * u, fy0 + 4 * u, fx1 + 2 * u, fy1 + 4 * u], radius=8 * u,
+    ImageDraw.Draw(sh).rounded_rectangle([fx0 + 1.5 * u, fy0 + 3 * u, fx1 + 1.5 * u, fy1 + 3 * u], radius=5 * u,
                                          fill=(0, 0, 0, 80))
     im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(2.2 * u)))
-    # stand
-    d.rounded_rectangle([41 * u, 88 * u, 59 * u, 94 * u], radius=2 * u, fill=STAND, outline=FRAME_EDGE,
-                        width=max(1, int(0.6 * u)))
     # white frame (portrait panel)
-    d.rounded_rectangle([fx0, fy0, fx1, fy1], radius=8 * u, fill=FRAME, outline=FRAME_EDGE,
+    d.rounded_rectangle([fx0, fy0, fx1, fy1], radius=5 * u, fill=FRAME, outline=FRAME_EDGE,
                         width=max(1, int(0.8 * u)))
     # paper
-    x0, y0, x1, y1 = fx0 + 6 * u, fy0 + 6 * u, fx1 - 6 * u, fy1 - 6 * u
+    x0, y0, x1, y1 = fx0 + 2.8 * u, fy0 + 2.8 * u, fx1 - 2.8 * u, fy1 - 2.8 * u
     paper = Image.new("RGBA", (int(x1 - x0), int(y1 - y0)), INK["white"] + (255,))
     pd = ImageDraw.Draw(paper)
     w, h = paper.size
@@ -43,7 +39,7 @@ def icon(size: int) -> Image.Image:
     pd.rectangle([hx, hy, hx + hw, hy + hw * 0.75], fill=INK["white"])
     pd.rectangle([hx + hw * 0.40, hy + hw * 0.32, hx + hw * 0.62, hy + hw * 0.75], fill=INK["black"])
     mask = Image.new("L", paper.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=2.5 * u, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=2 * u, fill=255)
     im.paste(paper, (int(x0), int(y0)), mask)
     return im.resize((size, size), Image.Resampling.LANCZOS)
 
