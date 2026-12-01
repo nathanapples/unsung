@@ -46,6 +46,7 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           # This version's section of the changelog becomes the release notes.
+          touch CHANGELOG.md
           awk -v v="$VERSION" '
             $0 ~ "^## " v "( |$)" { on = 1; next }
             on && /^## / { exit }
