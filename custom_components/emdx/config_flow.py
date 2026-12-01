@@ -31,6 +31,7 @@ from .const import (
 )
 if TYPE_CHECKING:
     from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+    from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from .ble_proto import parse_advert
 from .mdc import MDCAuthError, MDCError, MDCSession
@@ -121,6 +122,20 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"name": self._name or "the panel"},
         )
+
+    async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
+        """A known panel got a (possibly new) IP address: follow it."""
+        mac = ":".join(discovery_info.macaddress.replace(":", "")[i : i + 2] for i in range(0, 12, 2)).upper()
+        for entry in self._async_current_entries(include_ignore=False):
+            if (entry.data.get(CONF_MAC) or "").upper() == mac:
+                if entry.data.get(CONF_HOST) != discovery_info.ip:
+                    _LOGGER.info("%s moved to %s", entry.title, discovery_info.ip)
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_HOST: discovery_info.ip}
+                    )
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_abort(reason="already_configured")
+        return self.async_abort(reason="not_emdx")
 
     async def async_step_ssdp(self, discovery_info: SsdpServiceInfo) -> ConfigFlowResult:
         upnp = discovery_info.upnp or {}

@@ -212,3 +212,16 @@ async def test_ssdp_discovery(hass: HomeAssistant, panel: FakePanel) -> None:
     tv = SsdpServiceInfo(ssdp_usn="uuid:y", ssdp_st="x", ssdp_location="http://10.0.0.9/", upnp={"modelName": "QE55Q80"})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=tv)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "not_emdx"
+
+
+async def test_dhcp_follows_new_ip(hass: HomeAssistant, panel: FakePanel) -> None:
+    from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
+
+    entry = await _setup(hass)
+    info = DhcpServiceInfo(ip="192.168.5.77", hostname="em32dx", macaddress="a1b2c3d4e5f6")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_DHCP}, data=info)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert hass.config_entries.async_get_entry(entry.entry_id).data[CONF_HOST] == "192.168.5.77"
+    other = DhcpServiceInfo(ip="192.168.5.78", hostname="x", macaddress="001122334455")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_DHCP}, data=other)
+    assert result["reason"] == "not_emdx"

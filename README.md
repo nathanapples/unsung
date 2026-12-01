@@ -1,8 +1,20 @@
 # Unsung
 
-**Samsung Color E-Paper (EMDX) for Home Assistant.** Local control of Samsung's EM32DX / EM13DX colour e-paper panels. No Samsung app, account or cloud.
+<img src="custom_components/emdx/brand/icon@2x.png" alt="Unsung icon" width="128" align="right">
+
+**Samsung Color E-Paper (EMDX) for Home Assistant.** Local control of Samsung's EM32DX / EM13DX colour e-paper panels: set them up, send them images, and change their settings, with no Samsung app, account or cloud.
+
+## AI DISCLOSURE
+
+THIS IS VIBE CODED. I DO NOT RECOMMEND ANYONE EXPOSE THE HOME ASSISTANT RUNNING THIS TO THE INTERNET DIRECTLY. Unsung adds web addresses to Home Assistant that the panel downloads images from without signing in, protected only by a random token in the address. If you reach Home Assistant from outside your home, put it behind an authentication page (for example Cloudflare Access) or a VPN such as Tailscale.
+
+Although this is publicly listed, this is for my personal use. Given that this is vibe coded and it's for my personal use, I make no promises things will be fixed. It is tested against simulated panels; testing on my own panel is ongoing.
+
+Unsung is a fan project and isn't affiliated with or endorsed by Samsung. Samsung is a trademark of Samsung Electronics Co., Ltd.
 
 ## Install
+
+Requires Home Assistant 2026.3 or newer for the integration's icon to show (older versions work, without the icon).
 
 **HACS (recommended):** HACS → ⋮ → Custom repositories → add `https://github.com/nathanapples/unsung` as type *Integration* → download **Unsung** → restart Home Assistant.
 
@@ -70,6 +82,12 @@ data:
 - **Buttons:** wake, sleep now, resend last image, refresh screen preview
 - **Images:** last image sent; screen preview (the panel's own capture of what it shows)
 
+## Keeping the panel's address
+
+The integration remembers the panel's IP address. If your router gives the panel a new one,
+Home Assistant notices from its DHCP traffic (matched by the panel's MAC address) and updates
+it automatically. A DHCP reservation in your router is still the most reliable setup.
+
 ## How it works
 
 The panel is controlled with Samsung's Secure MDC protocol (TLS on TCP 1515, PIN auth).
@@ -96,8 +114,6 @@ from a real EM32DX. The MDC and content protocol was worked out by decompiling t
 [lexdoudkin/frontpage](https://github.com/lexdoudkin/frontpage) (MIT),
 [fayep/Joyous](https://github.com/fayep/Joyous) and
 [vgavro/samsung-mdc](https://github.com/vgavro/samsung-mdc).
-Not affiliated with or endorsed by Samsung. Samsung is a trademark of Samsung Electronics Co., Ltd.
-
 ## License
 
 MIT

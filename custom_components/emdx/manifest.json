@@ -26,6 +26,11 @@
     "http",
     "network"
   ],
+  "dhcp": [
+    {
+      "registered_devices": true
+    }
+  ],
   "documentation": "https://github.com/nathanapples/unsung",
   "integration_type": "device",
   "iot_class": "local_polling",
@@ -37,5 +42,5 @@
       "modelName": "EM*DX*"
     }
   ],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
