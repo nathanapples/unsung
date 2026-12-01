@@ -6,9 +6,7 @@
 
 ## AI DISCLOSURE
 
-THIS IS VIBE CODED. I DO NOT RECOMMEND ANYONE EXPOSE THE HOME ASSISTANT RUNNING THIS TO THE INTERNET DIRECTLY. Unsung adds web addresses to Home Assistant that the panel downloads images from without signing in, protected only by a random token in the address. If you reach Home Assistant from outside your home, put it behind an authentication page (for example Cloudflare Access) or a VPN such as Tailscale.
-
-Although this is publicly listed, this is for my personal use. Given that this is vibe coded and it's for my personal use, I make no promises things will be fixed. It is tested against simulated panels; testing on my own panel is ongoing.
+THIS IS VIBE CODED. Although this is publicly listed, this is for my personal use. Given that this is vibe coded and it's for my personal use, I make no promises things will be fixed. It is tested against simulated panels; testing on my own panel is ongoing.
 
 Unsung is a fan project and isn't affiliated with or endorsed by Samsung. Samsung is a trademark of Samsung Electronics Co., Ltd.
 
