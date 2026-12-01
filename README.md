@@ -8,8 +8,6 @@
 
 THIS IS VIBE CODED. Although this is publicly listed, this is for my personal use. Given that this is vibe coded and it's for my personal use, I make no promises things will be fixed. It is tested against simulated panels; testing on my own panel is ongoing.
 
-Unsung is a fan project and isn't affiliated with or endorsed by Samsung. Samsung is a trademark of Samsung Electronics Co., Ltd.
-
 ## Install
 
 Requires Home Assistant 2026.3 or newer for the integration's icon to show (older versions work, without the icon).
