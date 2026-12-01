@@ -10,8 +10,26 @@
 
 ## Add the panel
 
+### A new or factory-reset panel: set it up over Bluetooth
+
+No phone app needed. Home Assistant puts the panel on your Wi-Fi.
+
+1. Turn the panel on so it shows its setup screen (QR code and a 6-digit PIN).
+2. Keep it near Home Assistant, or near an ESPHome Bluetooth proxy with `active: true`.
+3. Home Assistant discovers it automatically. Or go to **Add integration → Unsung → Set up a new panel over Bluetooth**.
+4. Enter the 6 digits from the screen, your Wi-Fi name and password, and optionally a name and a new PIN.
+5. Wait up to 2 minutes while it joins Wi-Fi. If Samsung's terms and conditions haven't been
+   accepted on this panel, you'll see the link and decide. Nothing is accepted for you.
+
+Newer firmware pairs with "Just Works", which Home Assistant supports. Older firmware asks the
+phone for a Bluetooth passkey, which Home Assistant can't enter. For those, set the panel up
+once with [emdx-controller](https://github.com/a-elkaim/emdx-controller) or Samsung's app,
+then add it by IP address.
+
+### A panel already on Wi-Fi
+
 1. Wake the panel (press its button).
-2. **Settings → Devices & services → Add integration → Unsung: Samsung E-Paper**, or accept the discovered panel.
+2. **Settings → Devices & services → Add integration → Unsung: Samsung E-Paper → Add a panel that is already on Wi-Fi**, or accept the discovered panel.
 3. Enter its IP address and its 6-digit PIN.
 
 The panel locks PIN entry after 5 wrong attempts, and the integration tries exactly once per submit.
@@ -58,6 +76,10 @@ The panel is controlled with Samsung's Secure MDC protocol (TLS on TCP 1515, PIN
 To change the picture, HA serves a small JSON manifest and the PNG from its own web server
 (at `/api/emdx/<random token>/…`; the panel cannot send credentials) and sends the panel
 MDC command `C7 53` with the manifest URL. The panel downloads both and redraws in about 20 s.
+First-time setup uses the panel's Bluetooth LE setup service: a bcrypt challenge on the
+setup PIN, then Wi-Fi and DHCP settings, then MDC over Wi-Fi for the clock, PIN, content
+source and "setup complete" flag.
+
 A sleeping panel is woken with Wake-on-LAN, which requires network standby to be on.
 
 Status checks never wake a sleeping panel. While it sleeps, the last known values stay visible,
@@ -65,7 +87,10 @@ and **Awake** shows off.
 
 ## Credits
 
-The protocol was worked out by decompiling the Samsung E-Paper Android app, and cross-checked against:
+The Bluetooth setup protocol is ported from
+[a-elkaim/emdx-controller](https://github.com/a-elkaim/emdx-controller) (ISC licence), whose author
+reverse engineered it; `ble_proto.py` is verified against its test vectors, including a capture
+from a real EM32DX. The MDC and content protocol was worked out by decompiling the Samsung E-Paper Android app, and cross-checked against:
 [a-elkaim/emdx-controller](https://github.com/a-elkaim/emdx-controller) (ISC),
 [Here-Be-Dragons/samsung-epaper-calendar](https://github.com/Here-Be-Dragons/samsung-epaper-calendar) (MIT),
 [lexdoudkin/frontpage](https://github.com/lexdoudkin/frontpage) (MIT),

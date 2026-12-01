@@ -1,10 +1,11 @@
 """Config flow: add a panel by IP + PIN, or from SSDP discovery."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import voluptuous as vol
@@ -12,7 +13,9 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AUTO_WAKE,
@@ -26,7 +29,18 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
+if TYPE_CHECKING:
+    from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+
+from .ble_proto import parse_advert
 from .mdc import MDCAuthError, MDCError, MDCSession
+
+CONF_SETUP_PIN = "setup_pin"
+CONF_SSID = "ssid"
+CONF_PASSWORD = "password"
+CONF_NAME = "name"
+CONF_NEW_PIN = "new_pin"
+CONF_AGREE = "agree"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,6 +68,13 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._host: str | None = None
         self._name: str | None = None
+        self._ble: BluetoothServiceInfoBleak | None = None
+        self._ble_found: dict[str, BluetoothServiceInfoBleak] = {}
+        self._setup: dict[str, Any] = {}
+        self._task: asyncio.Task | None = None
+        self._error: tuple[str, str] | None = None
+        self._terms_url: str | None = None
+        self._result: dict[str, Any] | None = None
 
     async def _validate(self, host: str, pin: str) -> tuple[dict[str, Any] | None, dict[str, str]]:
         errors: dict[str, str] = {}
@@ -67,6 +88,9 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
         return None, errors
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=["network", "bluetooth_pick"])
+
+    async def async_step_network(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             host, pin = user_input[CONF_HOST].strip(), user_input[CONF_PIN].strip()
@@ -87,7 +111,7 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
                     },
                 )
         return self.async_show_form(
-            step_id="user",
+            step_id="network",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_HOST, default=self._host or ""): str,
@@ -114,7 +138,216 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host = host
         self._name = upnp.get("friendlyName") or model
         self.context["title_placeholders"] = {"name": self._name}
-        return await self.async_step_user()
+        return await self.async_step_network()
+
+    # ------------------------------------------------------------------ Bluetooth setup
+    async def async_step_bluetooth(self, discovery_info: BluetoothServiceInfoBleak) -> ConfigFlowResult:
+        """A panel in setup mode was seen over Bluetooth."""
+        if parse_advert(discovery_info.manufacturer_data) is None:
+            return self.async_abort(reason="not_emdx")
+        await self.async_set_unique_id(f"ble_{discovery_info.address}")
+        self._abort_if_unique_id_configured()
+        self._ble = discovery_info
+        self.context["title_placeholders"] = {"name": discovery_info.name or "E-Paper panel"}
+        return await self.async_step_bluetooth_confirm()
+
+    async def async_step_bluetooth_pick(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose a panel in setup mode from what Home Assistant's Bluetooth sees."""
+        from homeassistant.components import bluetooth  # noqa: PLC0415
+
+        if user_input is not None:
+            self._ble = self._ble_found[user_input["address"]]
+            await self.async_set_unique_id(f"ble_{self._ble.address}", raise_on_progress=False)
+            return await self.async_step_bluetooth_confirm()
+        self._ble_found = {
+            info.address: info
+            for info in bluetooth.async_discovered_service_info(self.hass, connectable=True)
+            if parse_advert(info.manufacturer_data) is not None
+        }
+        if not self._ble_found:
+            return self.async_abort(reason="no_ble_panels")
+        return self.async_show_form(
+            step_id="bluetooth_pick",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("address"): vol.In(
+                        {a: f"{i.name or 'E-Paper panel'} ({a}, {i.rssi} dBm)" for a, i in self._ble_found.items()}
+                    )
+                }
+            ),
+        )
+
+    async def async_step_bluetooth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            pin = user_input[CONF_SETUP_PIN].strip()
+            new_pin = (user_input.get(CONF_NEW_PIN) or "").strip()
+            if len(pin) != 6 or not pin.isdigit():
+                errors[CONF_SETUP_PIN] = "pin_format"
+            elif new_pin and (len(new_pin) != 6 or not new_pin.isdigit()):
+                errors[CONF_NEW_PIN] = "pin_format"
+            else:
+                self._setup = {**user_input, CONF_SETUP_PIN: pin, CONF_NEW_PIN: new_pin}
+                return await self.async_step_ble_provision()
+        name = self._ble.name if self._ble else None
+        return self.async_show_form(
+            step_id="bluetooth_confirm",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SETUP_PIN): str,
+                    vol.Required(CONF_SSID): str,
+                    vol.Optional(CONF_PASSWORD, default=""): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                    vol.Optional(CONF_NAME, default=""): str,
+                    vol.Optional(CONF_NEW_PIN, default=""): str,
+                }
+            ),
+            errors=errors,
+            description_placeholders={"name": name or "the panel"},
+        )
+
+    async def async_step_ble_provision(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if self._task is None:
+            self._error = None
+            self._task = self.hass.async_create_task(self._run_network_phase(), eager_start=False)
+        if not self._task.done():
+            return self.async_show_progress(
+                step_id="ble_provision", progress_action="provisioning", progress_task=self._task
+            )
+        self._task = None
+        if self._error:
+            return self.async_show_progress_done(next_step_id="ble_failed")
+        if self._terms_url:
+            return self.async_show_progress_done(next_step_id="terms")
+        return self.async_show_progress_done(next_step_id="ble_finish")
+
+    async def _run_network_phase(self) -> None:
+        """Bluetooth: authorize, send Wi-Fi, get an address. Then MDC: clock, terms query."""
+        from homeassistant.components import bluetooth  # noqa: PLC0415
+
+        from .ble_setup import BLESetupError, BleakLink, provision_wifi  # noqa: PLC0415
+
+        cfg = self._setup
+        try:
+            device = bluetooth.async_ble_device_from_address(self.hass, self._ble.address, connectable=True)
+            if device is None:
+                raise BLESetupError("The panel is no longer visible over Bluetooth.", "ble_connect")
+            advert = parse_advert(self._ble.manufacturer_data)
+            link = await BleakLink.connect(device, old_ble=bool(advert and advert.old_ble))
+            try:
+                addr = await provision_wifi(link, cfg[CONF_SETUP_PIN], cfg[CONF_SSID], cfg[CONF_PASSWORD])
+            finally:
+                await link.close()
+            self._host = addr.ip
+            _LOGGER.info("Panel joined Wi-Fi at %s", addr.ip)
+            sess = await self._mdc_connect(addr.ip, cfg[CONF_SETUP_PIN])
+            async with sess:
+                await sess.set_clock(dt_util.now())
+                try:
+                    terms = await sess.terms()
+                except MDCError:
+                    terms = None
+            self._terms_url = terms.url if terms and terms.agreed is not True and terms.url else None
+        except BLESetupError as err:
+            _LOGGER.warning("Bluetooth setup failed: %s", err)
+            detail = str(err)
+            advert = parse_advert(self._ble.manufacturer_data) if self._ble else None
+            if advert and advert.old_ble and err.reason in ("ble_failed", "ble_service", "ble_pair"):
+                detail += (
+                    " This panel's firmware asks for a Bluetooth passkey, which Home Assistant "
+                    "cannot enter. Set it up once with emdx-controller or the Samsung app, then "
+                    "add it here by IP address."
+                )
+            self._error = (err.reason, detail)
+        except MDCError as err:
+            _LOGGER.warning("Setup over the network failed: %s", err)
+            self._error = ("mdc_failed", str(err))
+        except Exception as err:  # noqa: BLE001 - surface anything to the user
+            _LOGGER.exception("Unexpected error during Bluetooth setup")
+            self._error = ("unknown", repr(err))
+
+    async def _mdc_connect(self, host: str, pin: str, window: float = 60) -> MDCSession:
+        """The panel can take a while to open MDC after joining Wi-Fi."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + window
+        while True:
+            sess = MDCSession(host, pin)
+            try:
+                await sess.connect()
+                return sess
+            except MDCAuthError:
+                raise
+            except MDCError:
+                if loop.time() >= deadline:
+                    raise
+                await asyncio.sleep(2)
+
+    async def async_step_terms(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Samsung's terms must be accepted by the user, never automatically."""
+        if user_input is not None:
+            self._setup[CONF_AGREE] = bool(user_input.get(CONF_AGREE))
+            return await self.async_step_ble_finish()
+        return self.async_show_form(
+            step_id="terms",
+            data_schema=vol.Schema({vol.Required(CONF_AGREE, default=False): bool}),
+            description_placeholders={"url": self._terms_url or ""},
+        )
+
+    async def async_step_ble_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if self._task is None:
+            self._error = None
+            self._task = self.hass.async_create_task(self._run_finish_phase(), eager_start=False)
+        if not self._task.done():
+            return self.async_show_progress(
+                step_id="ble_finish", progress_action="finishing", progress_task=self._task
+            )
+        self._task = None
+        if self._error:
+            return self.async_show_progress_done(next_step_id="ble_failed")
+        return self.async_show_progress_done(next_step_id="ble_create")
+
+    async def _run_finish_phase(self) -> None:
+        """MDC: accept terms (only if agreed), new PIN, content source, setup done, name."""
+        cfg = self._setup
+        pin = cfg[CONF_SETUP_PIN]
+        try:
+            async with await self._mdc_connect(self._host, pin, window=20) as s:
+                if cfg.get(CONF_AGREE):
+                    await s.accept_terms()
+                if cfg.get(CONF_NEW_PIN):
+                    await s.set_pin(cfg[CONF_NEW_PIN])
+                    pin = cfg[CONF_NEW_PIN]
+                await s.set_content_player("mobile")
+                await s.set_setup_done(True)
+                if cfg.get(CONF_NAME):
+                    await s.set_device_name(cfg[CONF_NAME])
+            info = await _probe(self._host, pin)
+            self._result = {"pin": pin, **info}
+        except MDCError as err:
+            _LOGGER.warning("Finishing setup failed: %s", err)
+            self._error = ("mdc_failed", str(err))
+
+    async def async_step_ble_create(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        info = self._result or {}
+        unique = info.get("serial") or info.get("mac") or self._host
+        await self.async_set_unique_id(unique, raise_on_progress=False)
+        self._abort_if_unique_id_configured(updates={CONF_HOST: self._host, CONF_PIN: info["pin"]})
+        return self.async_create_entry(
+            title=self._setup.get(CONF_NAME) or info.get("name") or f"E-Paper {self._host}",
+            data={
+                CONF_HOST: self._host,
+                CONF_PIN: info["pin"],
+                CONF_MAC: info.get("mac"),
+                CONF_SERIAL: info.get("serial"),
+                CONF_TOKEN: secrets.token_hex(16),
+                "sw_version": info.get("version"),
+            },
+        )
+
+    async def async_step_ble_failed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        reason, detail = self._error or ("unknown", "")
+        return self.async_abort(reason=reason, description_placeholders={"detail": detail})
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()

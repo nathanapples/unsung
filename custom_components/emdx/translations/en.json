@@ -4,10 +4,9 @@
     "step": {
       "user": {
         "title": "Unsung: Samsung E-Paper",
-        "description": "Enter the IP address and the 6-digit PIN you set for {name}. The panel must be awake (press its button) while you add it.",
-        "data": {
-          "host": "IP address",
-          "pin": "PIN"
+        "menu_options": {
+          "network": "Add a panel that is already on Wi-Fi",
+          "bluetooth_pick": "Set up a new panel over Bluetooth"
         }
       },
       "reauth_confirm": {
@@ -22,19 +21,72 @@
           "host": "IP address",
           "pin": "PIN"
         }
+      },
+      "network": {
+        "title": "Add a panel on your network",
+        "description": "Enter the IP address and the 6-digit PIN you set for {name}. The panel must be awake (press its button) while you add it.",
+        "data": {
+          "host": "IP address",
+          "pin": "PIN"
+        }
+      },
+      "bluetooth_pick": {
+        "title": "Panels in setup mode",
+        "description": "Panels Home Assistant can see over Bluetooth (its own adapter or an ESPHome Bluetooth proxy).",
+        "data": {
+          "address": "Panel"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Set up {name}",
+        "description": "Home Assistant will connect to the panel over Bluetooth and put it on your Wi-Fi. Keep the panel's setup screen open and close to Home Assistant or a Bluetooth proxy.",
+        "data": {
+          "setup_pin": "Setup PIN",
+          "ssid": "Wi-Fi network name",
+          "password": "Wi-Fi password",
+          "name": "Panel name (optional)",
+          "new_pin": "New PIN (optional)"
+        },
+        "data_description": {
+          "setup_pin": "The 6 digits shown under the QR code on the panel's setup screen.",
+          "name": "Shown in Home Assistant and on the panel.",
+          "new_pin": "6 digits. Leave empty to keep the setup PIN as the panel's PIN."
+        }
+      },
+      "terms": {
+        "title": "Samsung terms and conditions",
+        "description": "The panel asks you to accept Samsung's terms and conditions, which you can read here:\n\n{url}\n\nTick the box only if you agree. If you don't, setup continues without accepting them, as in Samsung's own app.",
+        "data": {
+          "agree": "I have read and agree to the terms and conditions"
+        }
       }
     },
     "error": {
       "cannot_connect": "Could not reach the panel. Wake it with its button and check the IP address.",
       "invalid_pin": "Wrong PIN. The panel locks after 5 wrong attempts.",
-      "pin_blocked": "The panel has blocked PIN attempts. Restart it and try again."
+      "pin_blocked": "The panel has blocked PIN attempts. Restart it and try again.",
+      "pin_format": "The PIN must be exactly 6 digits."
     },
     "abort": {
       "already_configured": "This panel is already set up.",
       "not_emdx": "Not an E-Paper panel.",
       "cannot_connect": "Could not reach the panel.",
       "reauth_successful": "PIN updated.",
-      "reconfigure_successful": "Panel updated."
+      "reconfigure_successful": "Panel updated.",
+      "no_ble_panels": "No panel in setup mode is visible over Bluetooth. Open the panel's setup screen (factory reset if needed) and make sure it is near Home Assistant or a Bluetooth proxy.",
+      "ble_connect": "Bluetooth connection failed: {detail}",
+      "ble_pair": "Bluetooth pairing failed: {detail}",
+      "ble_service": "{detail}",
+      "ble_auth": "{detail}",
+      "ble_failed": "Bluetooth setup failed: {detail}",
+      "invalid_pin": "{detail}",
+      "wifi_failed": "{detail}",
+      "mdc_failed": "The panel joined Wi-Fi but setup over the network failed: {detail}",
+      "unknown": "Unexpected error: {detail}"
+    },
+    "progress": {
+      "provisioning": "Connecting over Bluetooth, sending Wi-Fi settings and waiting for the panel to join your network. This can take up to 2 minutes.",
+      "finishing": "Finishing setup over Wi-Fi."
     }
   },
   "options": {

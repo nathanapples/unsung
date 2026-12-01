@@ -2,15 +2,27 @@
   "domain": "emdx",
   "name": "Unsung: Samsung E-Paper (EMDX)",
   "after_dependencies": [
+    "bluetooth",
     "camera",
-    "media_source",
-    "media_player"
+    "media_player",
+    "media_source"
+  ],
+  "bluetooth": [
+    {
+      "manufacturer_id": 117,
+      "manufacturer_data_start": [
+        66,
+        34
+      ],
+      "connectable": true
+    }
   ],
   "codeowners": [
     "@nathanapples"
   ],
   "config_flow": true,
   "dependencies": [
+    "bluetooth_adapters",
     "http",
     "network"
   ],
@@ -25,5 +37,5 @@
       "modelName": "EM*DX*"
     }
   ],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

@@ -21,8 +21,14 @@ from .fake_panel import PIN, FakePanel
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
+def auto_enable_custom_integrations(enable_custom_integrations, mock_bluetooth):
     yield
+
+
+async def _start_network_flow(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.MENU
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "network"})
 
 
 @pytest.fixture
@@ -35,7 +41,7 @@ async def panel(socket_enabled):
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
     assert await async_setup_component(hass, "http", {})
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await _start_network_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PIN: PIN}
     )
@@ -54,7 +60,7 @@ def _ent(hass, domain, suffix):
 
 
 async def test_wrong_pin(hass: HomeAssistant, panel: FakePanel) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await _start_network_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PIN: "000000"})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_pin"}
@@ -202,7 +208,7 @@ async def test_ssdp_discovery(hass: HomeAssistant, panel: FakePanel) -> None:
         ssdp_location="http://127.0.0.1:7676/dmr", upnp={"modelName": "EM32DX", "friendlyName": "Hallway", "manufacturer": "Samsung Electronics"},
     )
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=info)
-    assert result["type"] is FlowResultType.FORM and result["step_id"] == "user"
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "network"
     tv = SsdpServiceInfo(ssdp_usn="uuid:y", ssdp_st="x", ssdp_location="http://10.0.0.9/", upnp={"modelName": "QE55Q80"})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=tv)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "not_emdx"

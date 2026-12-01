@@ -19,6 +19,12 @@ def _reply(cmd: int, payload: bytes, ack: int = 0x41) -> bytes:
     return b"\xAA" + body + bytes([_checksum(body)])
 
 
+def _large_reply(cmd: int, payload: bytes) -> bytes:
+    n = 2 + len(payload)
+    body = bytes([0xFF, 0]) + n.to_bytes(2, "big") + bytes([0x41, cmd]) + payload
+    return b"\xAA" + body + bytes([_checksum(body)])
+
+
 class FakePanel:
     def __init__(self, port: int = 1515) -> None:
         self.port = port
@@ -26,6 +32,12 @@ class FakePanel:
             "battery": 87, "power": 2, "portrait": 0, "sleep": bytes([8]), "immediate": 0,
             "standby": 1, "bg": 0, "player": 4,
         }
+        self.pin = PIN
+        self.terms_agreed = True
+        self.terms_accepted = False
+        self.setup_done = False
+        self.clock: bytes | None = None
+        self.name = "EM32DX-ABCD"
         self.received: list[tuple[int, bytes]] = []
         self.download_urls: list[str] = []
         self.thumbnail_urls: list[str] = []
@@ -57,7 +69,7 @@ class FakePanel:
             await w.start_tls(ctx)
             pin = await r.read(64)
             self.auth_attempts.append(pin)
-            if pin != PIN.encode():
+            if pin != self.pin.encode():
                 w.write(b"MDCAUTH<<FAIL:0x01>>")
                 await w.drain()
                 return
@@ -69,11 +81,16 @@ class FakePanel:
                 if not chunk:
                     return
                 buf += chunk
-                while len(buf) >= 5 and len(buf) >= 5 + buf[3]:
-                    frame, buf = buf[: 5 + buf[3]], buf[5 + buf[3]:]
+                while len(buf) >= 5:
+                    large = buf[1] == 0xD2
+                    head = 5 if large else 4
+                    n = (buf[3] << 8 | buf[4]) if large else buf[3]
+                    if len(buf) < head + n + 1:
+                        break
+                    frame, buf = buf[: head + n + 1], buf[head + n + 1:]
                     assert frame[0] == 0xAA
                     assert _checksum(frame[1:-1]) == frame[-1], "bad checksum from client"
-                    cmd, data = frame[1], frame[4:-1]
+                    cmd, data = frame[1], frame[head:-1]
                     self.received.append((cmd, data))
                     resp = self._respond(cmd, data)
                     if resp is not None:
@@ -87,12 +104,32 @@ class FakePanel:
     def _respond(self, cmd: int, data: bytes) -> bytes | None:
         s = self.state
         sub = data[:1]
+        if cmd == 0xA7:
+            self.clock = data
+            return _reply(cmd, b"")
+        if cmd == 0xD2:
+            if data == b"\x70\x00\x00\x00":
+                self.terms_accepted = True
+                self.terms_agreed = True
+                return _large_reply(cmd, b"\x70")
+            body = b'{"URL":"https://terms.example","OPENAPI":"api","ID":"7","PARAM":[{"key":"a","value":"1"}],"SUPPORT":[]}'
+            recs = b"\x00\x00" + bytes([0 if self.terms_agreed else 1])
+            recs += b"\xC0\x00" + len(body).to_bytes(2, "big") + body
+            return _large_reply(cmd, b"\x70" + recs)
+        if cmd == 0x1B and sub == b"\x87":
+            self.pin = data[1:].decode()
+            return _reply(cmd, b"\x87")
+        if cmd == 0x1B and sub == b"\xb1":
+            self.setup_done = bool(data[1]) if len(data) > 1 else self.setup_done
+            return _reply(cmd, bytes([0xB1, int(self.setup_done)]))
         if cmd == 0x0B:
             return _reply(cmd, b"SERIAL0001\0")
         if cmd == 0x0E:
             return _reply(cmd, b"S-RSEDWWC-1130.7")
         if cmd == 0x67:
-            return _reply(cmd, b"EM32DX-ABCD")
+            if data:
+                self.name = data.decode()
+            return _reply(cmd, self.name.encode())
         if cmd == 0x1B and sub == b"\x73":
             return _reply(cmd, bytes([0x73, 1, 1, 1, s["battery"], 2, s["power"]]))
         if cmd == 0x1B and sub == b"\x81":

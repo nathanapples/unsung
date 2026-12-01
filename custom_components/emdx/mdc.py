@@ -42,6 +42,8 @@ class MDCNak(MDCError):
 
 
 class CMD:
+    CLOCK = 0xA7
+    TERMS = 0xD2  # large frames
     SERIAL_NUMBER = 0x0B
     SOFTWARE_VERSION = 0x0E
     POWER = 0x11
@@ -55,6 +57,9 @@ class CMD:
 
 
 class SUB:
+    TERMS = 0x70
+    PIN = 0x87
+    SETUP_STATUS = 0xB1
     BATTERY = 0x73
     WIFI_MAC = 0x81
     SLEEP_TIME = 0x81
@@ -83,6 +88,53 @@ def encode(cmd: int, data: bytes = b"", display_id: int = 0) -> bytes:
         raise MDCError("MDC payload too long")
     body = bytes([cmd, display_id, len(data)]) + bytes(data)
     return bytes([HEADER]) + body + bytes([checksum(body)])
+
+
+def encode_large(cmd: int, data: bytes = b"", display_id: int = 0) -> bytes:
+    """Large frame: AA cmd id len_hi len_lo data... sum."""
+    body = bytes([cmd, display_id]) + len(data).to_bytes(2, "big") + bytes(data)
+    return bytes([HEADER]) + body + bytes([checksum(body)])
+
+
+def clock_data(t) -> bytes:
+    """Date/time register: day, hour(1-12), minute, month, year_hi, year_lo, am."""
+    hour = t.hour
+    h12, am = (12, 1) if hour == 0 else (hour, 1) if hour < 12 else (12, 0) if hour == 12 else (hour - 12, 0)
+    return bytes([t.day, h12, t.minute, t.month, t.year >> 8 & 0xFF, t.year & 0xFF, am])
+
+
+@dataclass
+class Terms:
+    agreed: bool | None = None
+    url: str | None = None
+
+
+def parse_terms(data: bytes) -> Terms:
+    """Records of code:2 then a 1-byte agreed flag (code 0, 0 = agreed) or len:2 + data
+    (code 0xC000 = JSON describing the terms page)."""
+    import json  # noqa: PLC0415
+
+    terms = Terms()
+    i = 0
+    while i + 3 <= len(data):
+        code = data[i] << 8 | data[i + 1]
+        if code == 0:
+            terms.agreed = data[i + 2] == 0
+            i += 3
+            continue
+        if i + 4 > len(data):
+            break
+        length = data[i + 2] << 8 | data[i + 3]
+        body = data[i + 4 : i + 4 + length]
+        if code == 0xC000:
+            try:
+                j = json.loads(body)
+                join = lambda kv: "&".join(f"{x.get('key')}={x.get('value')}" for x in kv or [])  # noqa: E731
+                terms.url = f"{j.get('URL', '')}/{j.get('OPENAPI', '')}/{j.get('ID', '')}?{join(j.get('PARAM'))}&{join(j.get('SUPPORT'))}"
+            except (ValueError, AttributeError):
+                pass
+        i += length + 4
+    return terms
 
 
 def content_download_data(url: str) -> bytes:
@@ -193,7 +245,8 @@ class MDCSession:
         self._buf = b""
 
     async def __aenter__(self) -> "MDCSession":
-        await self.connect()
+        if self._writer is None:
+            await self.connect()
         return self
 
     async def __aexit__(self, *exc) -> None:
@@ -251,40 +304,45 @@ class MDCSession:
 
         return await asyncio.wait_for(_inner(), timeout)
 
-    async def command(self, cmd: int, data: bytes = b"", *, expect_reply: bool = True) -> bytes:
+    async def command(
+        self, cmd: int, data: bytes = b"", *, expect_reply: bool = True, large: bool = False
+    ) -> bytes:
         """Send a command; return the reply payload (after ack and cmd bytes)."""
         if self._writer is None:
             raise MDCError("not connected")
-        self._writer.write(encode(cmd, data, self.display_id))
+        frame = encode_large(cmd, data, self.display_id) if large else encode(cmd, data, self.display_id)
+        self._writer.write(frame)
         await self._writer.drain()
         if not expect_reply:
             return b""
         try:
-            return await asyncio.wait_for(self._read_reply(cmd), self.command_timeout)
+            return await asyncio.wait_for(self._read_reply(cmd, large), self.command_timeout)
         except asyncio.TimeoutError as err:
             raise MDCError(f"no reply to command 0x{cmd:02X}") from err
 
-    async def _read_reply(self, cmd: int) -> bytes:
+    async def _read_reply(self, cmd: int, large: bool = False) -> bytes:
+        head = 5 if large else 4
         while True:
-            # Frame: AA FF id len ack cmd payload sum
+            # Frame: AA FF id len[,len_lo] ack cmd payload sum
             while True:
                 start = self._buf.find(bytes([HEADER, 0xFF]))
-                if start >= 0 and len(self._buf) >= start + 4:
-                    need = start + 4 + self._buf[start + 3] + 1
-                    if len(self._buf) >= need:
+                if start >= 0 and len(self._buf) >= start + head:
+                    length = (
+                        self._buf[start + 3] << 8 | self._buf[start + 4] if large else self._buf[start + 3]
+                    )
+                    if len(self._buf) >= start + head + length + 1:
                         break
                 elif start < 0:
                     self._buf = self._buf[-1:]  # keep a possible lone AA
-                chunk = await self._reader.read(1024)
+                chunk = await self._reader.read(4096)
                 if not chunk:
                     raise MDCError("connection closed by panel")
                 self._buf += chunk
-            length = self._buf[start + 3]
-            frame = self._buf[start : start + 5 + length]
-            self._buf = self._buf[start + 5 + length :]
+            frame = self._buf[start : start + head + length + 1]
+            self._buf = self._buf[start + head + length + 1 :]
             if checksum(frame[1:-1]) != frame[-1]:
                 raise MDCError("bad checksum in reply")
-            ack, rcmd, payload = frame[4], frame[5], frame[6:-1]
+            ack, rcmd, payload = frame[head], frame[head + 1], frame[head + 2 : -1]
             if rcmd != cmd:
                 continue  # stale reply
             if ack == NAK:
@@ -357,6 +415,32 @@ class MDCSession:
 
     async def request_thumbnail(self, callback_url: str) -> None:
         await self.command(CMD.CONTENT, thumbnail_data(callback_url))
+
+    # ---------------------------------------------------------- first-time setup
+    async def set_clock(self, t) -> None:
+        await self.command(CMD.CLOCK, clock_data(t))
+
+    async def terms(self) -> Terms:
+        p = await self.command(CMD.TERMS, bytes([SUB.TERMS]), large=True)
+        return parse_terms(p[1:])
+
+    async def accept_terms(self) -> None:
+        """What the Samsung app sends on "Agree". Only call with the user's consent."""
+        await self.command(CMD.TERMS, bytes([SUB.TERMS, 0, 0, 0]), large=True)
+
+    async def set_pin(self, pin: str) -> None:
+        if len(pin) != 6 or not pin.isdigit():
+            raise MDCError("the PIN must be 6 digits")
+        await self.command(CMD.BATTERY, bytes([SUB.PIN]) + pin.encode())
+
+    async def set_setup_done(self, done: bool = True) -> None:
+        await self.command(CMD.BATTERY, bytes([SUB.SETUP_STATUS, int(done)]))
+
+    async def set_device_name(self, name: str) -> None:
+        raw = name.encode()
+        if not 1 <= len(raw) <= 64:
+            raise MDCError("the device name must be 1-64 bytes")
+        await self.command(CMD.DEVICE_NAME, raw)
 
     async def sleep(self) -> None:
         """Sleep now. The panel may drop the connection instead of replying."""
