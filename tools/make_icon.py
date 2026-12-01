@@ -1,42 +1,68 @@
-"""Draw Unsung's icon and logo: an e-paper panel showing a little scene in the six Spectra inks."""
+"""Draw Unsung's icon and logo: a cartoon colour e-paper panel showing a scene in the six Spectra inks."""
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 INK = {"black": (28, 30, 34), "white": (247, 245, 238), "yellow": (240, 196, 25),
        "red": (200, 52, 44), "blue": (36, 92, 168), "green": (52, 132, 72)}
-FRAME = (52, 58, 66)
+
+
+OUTLINE = (34, 38, 46)
+BEZEL = (236, 236, 232)
+EDGE = (196, 198, 200)
 
 
 def icon(size: int) -> Image.Image:
+    """Cartoon of a slim colour e-paper panel (portrait), bold outlines, tilted a little."""
     S = size * 4  # supersample
-    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
     u = S / 100
-    # soft shadow
-    sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).rounded_rectangle([7*u, 19*u, 95*u, 85*u], radius=8*u, fill=(0, 0, 0, 70))
-    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(2.2*u)))
-    # frame (landscape panel)
-    d.rounded_rectangle([5*u, 15*u, 95*u, 81*u], radius=8*u, fill=FRAME)
-    # paper
-    x0, y0, x1, y1 = 11*u, 21*u, 89*u, 75*u
-    paper = Image.new("RGBA", (int(x1-x0), int(y1-y0)), INK["white"] + (255,))
-    pd = ImageDraw.Draw(paper)
-    w, h = paper.size
-    pd.rectangle([0, 0, w, h*0.58], fill=INK["blue"])                         # sky
-    pd.ellipse([w*0.70, h*0.10, w*0.86, h*0.10 + w*0.16], fill=INK["yellow"])  # sun
-    pd.ellipse([-w*0.25, h*0.45, w*0.65, h*1.45], fill=INK["green"])           # hill
-    pd.ellipse([w*0.35, h*0.55, w*1.30, h*1.55], fill=(40, 108, 58))           # far hill (green, darker dither look)
-    # house: white walls, red roof, black door
-    hx, hy, hw = w*0.40, h*0.50, w*0.22
-    pd.polygon([(hx - hw*0.12, hy), (hx + hw/2, hy - hw*0.55), (hx + hw*1.12, hy)], fill=INK["red"])
-    pd.rectangle([hx, hy, hx + hw, hy + hw*0.75], fill=INK["white"])
-    pd.rectangle([hx + hw*0.40, hy + hw*0.32, hx + hw*0.62, hy + hw*0.75], fill=INK["black"])
-    mask = Image.new("L", paper.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w-1, h-1], radius=2.5*u, fill=255)
-    im.paste(paper, (int(x0), int(y0)), mask)
-    # stand
-    d.rounded_rectangle([40*u, 81*u, 60*u, 86*u], radius=2*u, fill=FRAME)
+    W, H = int(62 * u), int(86 * u)          # panel canvas before rotation
+    pad = int(6 * u)
+    panel = Image.new("RGBA", (W + 2 * pad, H + 2 * pad), (0, 0, 0, 0))
+    d = ImageDraw.Draw(panel)
+    lw = max(2, int(2.6 * u))                 # cartoon outline width
+    x0, y0, x1, y1 = pad, pad, pad + W, pad + H
+    # side thickness (the slim body peeking out on the right/bottom)
+    d.rounded_rectangle([x0 + 2.2 * u, y0 + 2.2 * u, x1 + 2.2 * u, y1 + 2.2 * u], radius=6 * u,
+                        fill=EDGE, outline=OUTLINE, width=lw)
+    # front bezel
+    d.rounded_rectangle([x0, y0, x1, y1], radius=6 * u, fill=BEZEL, outline=OUTLINE, width=lw)
+    # screen
+    sx0, sy0, sx1, sy1 = x0 + 5 * u, y0 + 5 * u, x1 - 5 * u, y1 - 5 * u
+    sw, sh = int(sx1 - sx0), int(sy1 - sy0)
+    scr = Image.new("RGBA", (sw, sh), INK["white"] + (255,))
+    sd = ImageDraw.Draw(scr)
+    sd.rectangle([0, 0, sw, sh * 0.70], fill=INK["blue"])                                   # sky
+    sd.ellipse([sw * 0.60, sh * 0.08, sw * 0.86, sh * 0.08 + sw * 0.26], fill=INK["yellow"],
+               outline=OUTLINE, width=max(1, lw // 2))                                      # sun
+    sd.ellipse([-sw * 0.45, sh * 0.48, sw * 0.80, sh * 1.30], fill=INK["green"],
+               outline=OUTLINE, width=max(1, lw // 2))                                      # hill
+    sd.ellipse([sw * 0.25, sh * 0.60, sw * 1.50, sh * 1.40], fill=(40, 108, 58),
+               outline=OUTLINE, width=max(1, lw // 2))                                      # far hill
+    hx, hy, hw = sw * 0.26, sh * 0.50, sw * 0.36                                            # house
+    sd.rectangle([hx, hy, hx + hw, hy + hw * 0.72], fill=INK["white"], outline=OUTLINE, width=max(1, lw // 2))
+    sd.polygon([(hx - hw * 0.14, hy + 1), (hx + hw / 2, hy - hw * 0.55), (hx + hw * 1.14, hy + 1)],
+               fill=INK["red"], outline=OUTLINE, width=max(1, lw // 2))
+    sd.rectangle([hx + hw * 0.40, hy + hw * 0.32, hx + hw * 0.62, hy + hw * 0.72], fill=INK["black"])
+    m = Image.new("L", (sw, sh), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, sw - 1, sh - 1], radius=2 * u, fill=255)
+    panel.paste(scr, (int(sx0), int(sy0)), m)
+    d.rounded_rectangle([sx0, sy0, sx1, sy1], radius=2 * u, outline=OUTLINE, width=max(1, lw // 2))
+    # cartoon glare on the glass
+    gl = Image.new("RGBA", panel.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(gl)
+    gd.polygon([(sx0 + 4 * u, sy0 + 3 * u), (sx0 + 13 * u, sy0 + 3 * u), (sx0 + 4 * u, sy0 + 20 * u)],
+               fill=(255, 255, 255, 120))
+    gd.polygon([(sx0 + 15 * u, sy0 + 3 * u), (sx0 + 18 * u, sy0 + 3 * u), (sx0 + 4 * u, sy0 + 28 * u),
+                (sx0 + 4 * u, sy0 + 23 * u)], fill=(255, 255, 255, 90))
+    panel.alpha_composite(gl)
+    panel = panel.rotate(-7, resample=Image.Resampling.BICUBIC, expand=True)
+
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    # soft floor shadow
+    sh_im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(sh_im).ellipse([22 * u, 88 * u, 82 * u, 97 * u], fill=(0, 0, 0, 60))
+    im.alpha_composite(sh_im.filter(ImageFilter.GaussianBlur(1.8 * u)))
+    im.alpha_composite(panel, ((S - panel.width) // 2, (S - panel.height) // 2 - int(1.5 * u)))
     return im.resize((size, size), Image.Resampling.LANCZOS)
 
 
