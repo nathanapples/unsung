@@ -1,0 +1,55 @@
+name: Release
+
+# When custom_components/emdx/manifest.json has a version that hasn't been
+# released yet, tag the commit vX.Y.Z and create a GitHub release from
+# CHANGELOG.md, so HACS shows version numbers instead of commit hashes.
+# Runs only after the Validate workflow passes on main.
+
+on:
+  workflow_run:
+    workflows: [Validate]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - id: version
+        name: Is this a new version?
+        run: |
+          v=$(python3 -c "import json; print(json.load(open('custom_components/emdx/manifest.json'))['version'])")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag and release
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          # This version's section of the changelog becomes the release notes.
+          awk -v v="$VERSION" '
+            $0 ~ "^## " v "( |$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Unsung $VERSION" > notes.md
+          gh release create "v$VERSION" --target "$SHA" --title "Unsung $VERSION" --notes-file notes.md

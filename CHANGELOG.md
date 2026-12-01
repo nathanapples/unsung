@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.3.1
+
+- New icon: the original flat panel, now portrait with a thin white bezel and no stand.
+- Releases are now published automatically, so HACS shows version numbers instead of commit hashes.
+
+## 0.3.0
+
+- Integration icon and logos, shown by Home Assistant 2026.3 and newer.
+- The panel's IP address is followed automatically when it changes (DHCP, matched by MAC address).
+- AI disclosure in the README.
+
+## 0.2.0
+
+- Set up a new or factory-reset panel over Bluetooth from Home Assistant: Wi-Fi, PIN, name and content source, with no Samsung app.
+- Samsung's terms and conditions are only accepted when you agree to them.
+
+## 0.1.0
+
+- First version: add a panel by IP address and PIN, send images (media, URL, camera or image entity, file), change settings, wake and sleep, and see a preview of the screen.
