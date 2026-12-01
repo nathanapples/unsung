@@ -1,0 +1,176 @@
+"""Config flow: add a panel by IP + PIN, or from SSDP discovery."""
+from __future__ import annotations
+
+import logging
+import secrets
+from collections.abc import Mapping
+from typing import Any
+from urllib.parse import urlparse
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
+from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
+
+from .const import (
+    CONF_AUTO_WAKE,
+    CONF_BASE_URL,
+    CONF_MAC,
+    CONF_PIN,
+    CONF_SCAN_INTERVAL,
+    CONF_SERIAL,
+    CONF_TOKEN,
+    DEFAULT_AUTO_WAKE,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
+from .mdc import MDCAuthError, MDCError, MDCSession
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def _probe(host: str, pin: str) -> dict[str, Any]:
+    async with MDCSession(host, pin) as s:
+        info: dict[str, Any] = {}
+        for key, coro in (
+            ("serial", s.serial_number()),
+            ("mac", s.wifi_mac()),
+            ("name", s.device_name()),
+            ("version", s.software_version()),
+        ):
+            try:
+                info[key] = await coro
+            except MDCError as err:
+                _LOGGER.debug("probe %s failed: %s", key, err)
+                info[key] = None
+        return info
+
+
+class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    def __init__(self) -> None:
+        self._host: str | None = None
+        self._name: str | None = None
+
+    async def _validate(self, host: str, pin: str) -> tuple[dict[str, Any] | None, dict[str, str]]:
+        errors: dict[str, str] = {}
+        try:
+            return await _probe(host, pin), errors
+        except MDCAuthError as err:
+            errors["base"] = "pin_blocked" if err.blocked else "invalid_pin"
+        except MDCError as err:
+            _LOGGER.debug("Cannot connect to %s: %s", host, err)
+            errors["base"] = "cannot_connect"
+        return None, errors
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host, pin = user_input[CONF_HOST].strip(), user_input[CONF_PIN].strip()
+            info, errors = await self._validate(host, pin)
+            if info is not None:
+                unique = info.get("serial") or info.get("mac") or host
+                await self.async_set_unique_id(unique)
+                self._abort_if_unique_id_configured(updates={CONF_HOST: host, CONF_PIN: pin})
+                return self.async_create_entry(
+                    title=info.get("name") or self._name or f"E-Paper {host}",
+                    data={
+                        CONF_HOST: host,
+                        CONF_PIN: pin,
+                        CONF_MAC: info.get("mac"),
+                        CONF_SERIAL: info.get("serial"),
+                        CONF_TOKEN: secrets.token_hex(16),
+                        "sw_version": info.get("version"),
+                    },
+                )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=self._host or ""): str,
+                    vol.Required(CONF_PIN): str,
+                }
+            ),
+            errors=errors,
+            description_placeholders={"name": self._name or "the panel"},
+        )
+
+    async def async_step_ssdp(self, discovery_info: SsdpServiceInfo) -> ConfigFlowResult:
+        upnp = discovery_info.upnp or {}
+        model = str(upnp.get("modelName", ""))
+        if not model.upper().startswith("EM") or "DX" not in model.upper():
+            return self.async_abort(reason="not_emdx")
+        host = urlparse(discovery_info.ssdp_location or "").hostname
+        if not host:
+            return self.async_abort(reason="cannot_connect")
+        serial = upnp.get("serialNumber")
+        if serial:
+            await self.async_set_unique_id(serial)
+            self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+        self._async_abort_entries_match({CONF_HOST: host})
+        self._host = host
+        self._name = upnp.get("friendlyName") or model
+        self.context["title_placeholders"] = {"name": self._name}
+        return await self.async_step_user()
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            info, errors = await self._validate(entry.data[CONF_HOST], user_input[CONF_PIN])
+            if info is not None:
+                return self.async_update_reload_and_abort(entry, data_updates={CONF_PIN: user_input[CONF_PIN]})
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_PIN): str}),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            info, errors = await self._validate(user_input[CONF_HOST], user_input[CONF_PIN])
+            if info is not None:
+                return self.async_update_reload_and_abort(entry, data_updates=user_input)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=entry.data[CONF_HOST]): str,
+                    vol.Required(CONF_PIN, default=entry.data[CONF_PIN]): str,
+                }
+            ),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return EMDXOptionsFlow()
+
+
+class EMDXOptionsFlow(OptionsFlow):
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            user_input[CONF_BASE_URL] = (user_input.get(CONF_BASE_URL) or "").strip()
+            return self.async_create_entry(data=user_input)
+        opts = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_SCAN_INTERVAL, default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                    ): vol.All(vol.Coerce(int), vol.Range(0, 1440)),
+                    vol.Required(CONF_AUTO_WAKE, default=opts.get(CONF_AUTO_WAKE, DEFAULT_AUTO_WAKE)): bool,
+                    vol.Optional(CONF_BASE_URL, description={"suggested_value": opts.get(CONF_BASE_URL, "")}): str,
+                }
+            ),
+        )

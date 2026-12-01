@@ -1,0 +1,280 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Unsung: Samsung E-Paper",
+        "description": "Enter the IP address and the 6-digit PIN you set for {name}. The panel must be awake (press its button) while you add it.",
+        "data": {
+          "host": "IP address",
+          "pin": "PIN"
+        }
+      },
+      "reauth_confirm": {
+        "title": "PIN rejected",
+        "description": "The panel rejected the saved PIN. Enter the current one.",
+        "data": {
+          "pin": "PIN"
+        }
+      },
+      "reconfigure": {
+        "data": {
+          "host": "IP address",
+          "pin": "PIN"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the panel. Wake it with its button and check the IP address.",
+      "invalid_pin": "Wrong PIN. The panel locks after 5 wrong attempts.",
+      "pin_blocked": "The panel has blocked PIN attempts. Restart it and try again."
+    },
+    "abort": {
+      "already_configured": "This panel is already set up.",
+      "not_emdx": "Not an E-Paper panel.",
+      "cannot_connect": "Could not reach the panel.",
+      "reauth_successful": "PIN updated.",
+      "reconfigure_successful": "Panel updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Panel options",
+        "data": {
+          "scan_interval": "Status check interval (minutes, 0 = never)",
+          "auto_wake": "Wake the panel automatically before sending",
+          "base_url": "Address the panel downloads from (leave empty for automatic)"
+        },
+        "data_description": {
+          "scan_interval": "Status checks never wake a sleeping panel. On battery, longer is better.",
+          "base_url": "For example http://192.168.5.10:8123. Only needed if automatic detection picks the wrong address."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "power_source": {
+        "name": "Power source",
+        "state": {
+          "battery": "Battery",
+          "usb": "USB",
+          "ac": "AC",
+          "wireless": "Wireless"
+        }
+      },
+      "last_image": {
+        "name": "Last image delivered"
+      }
+    },
+    "binary_sensor": {
+      "awake": {
+        "name": "Awake"
+      },
+      "charging": {
+        "name": "Charging"
+      }
+    },
+    "select": {
+      "orientation": {
+        "name": "Orientation",
+        "state": {
+          "landscape": "Landscape",
+          "portrait": "Portrait"
+        }
+      },
+      "auto_sleep": {
+        "name": "Sleep after",
+        "state": {
+          "never": "Never",
+          "5_min": "5 minutes",
+          "10_min": "10 minutes",
+          "20_min": "20 minutes",
+          "30_min": "30 minutes",
+          "60_min": "1 hour",
+          "2_hours": "2 hours",
+          "4_hours": "4 hours",
+          "8_hours": "8 hours"
+        }
+      },
+      "background_color": {
+        "name": "Background colour",
+        "state": {
+          "white": "White",
+          "black": "Black",
+          "red": "Red",
+          "green": "Green",
+          "blue": "Blue",
+          "yellow": "Yellow"
+        }
+      },
+      "content_source": {
+        "name": "Content source",
+        "state": {
+          "mobile": "Mobile (Home Assistant)",
+          "usb": "USB",
+          "custom_app": "Custom app",
+          "vxt": "Samsung VXT"
+        }
+      }
+    },
+    "switch": {
+      "network_standby": {
+        "name": "Network standby"
+      },
+      "sleep_after_content": {
+        "name": "Sleep right after new content"
+      }
+    },
+    "button": {
+      "wake": {
+        "name": "Wake"
+      },
+      "sleep": {
+        "name": "Sleep now"
+      },
+      "resend": {
+        "name": "Resend last image"
+      },
+      "refresh_screen": {
+        "name": "Refresh screen preview"
+      }
+    },
+    "image": {
+      "sent_image": {
+        "name": "Last image sent"
+      },
+      "screen": {
+        "name": "Screen preview"
+      }
+    }
+  },
+  "selector": {
+    "fit": {
+      "options": {
+        "contain": "Fit inside (pad)",
+        "cover": "Fill (crop)",
+        "stretch": "Stretch"
+      }
+    },
+    "color_mode": {
+      "options": {
+        "panel": "Full colour (panel dithers)",
+        "grayscale": "Grayscale (best for text)",
+        "six_color": "Six inks (Home Assistant dithers)"
+      }
+    }
+  },
+  "services": {
+    "show_image": {
+      "name": "Show image",
+      "description": "Send an image to the panel. Give exactly one source: media, URL, entity or file.",
+      "fields": {
+        "device_id": {
+          "name": "Panel",
+          "description": "The E-Paper panel(s) to use."
+        },
+        "media": {
+          "name": "Media",
+          "description": "An image from the media browser."
+        },
+        "url": {
+          "name": "URL",
+          "description": "Image URL, e.g. a Puppet dashboard screenshot."
+        },
+        "entity_id": {
+          "name": "Camera or image entity",
+          "description": "Use the current picture of this entity."
+        },
+        "file": {
+          "name": "File",
+          "description": "Path to an image on the HA host (must be in allowlist_external_dirs)."
+        },
+        "fit": {
+          "name": "Fit",
+          "description": "How to fit images that are not 16:9."
+        },
+        "rotate": {
+          "name": "Rotate",
+          "description": "Rotate clockwise before fitting."
+        },
+        "background": {
+          "name": "Padding colour",
+          "description": "Colour for the bars when fitting inside."
+        },
+        "color_mode": {
+          "name": "Colour mode",
+          "description": "Who converts to the panel's six inks."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "Percent of original."
+        },
+        "contrast": {
+          "name": "Contrast",
+          "description": "Percent of original."
+        },
+        "saturation": {
+          "name": "Saturation",
+          "description": "Percent of original. The inks are muted, so 120-150 often helps."
+        },
+        "sharpen": {
+          "name": "Sharpen",
+          "description": "0 = off."
+        },
+        "force": {
+          "name": "Force redraw",
+          "description": "Redraw even if the image is unchanged."
+        },
+        "wait": {
+          "name": "Wait",
+          "description": "Seconds to wait for the panel to download the image."
+        }
+      }
+    },
+    "wake": {
+      "name": "Wake",
+      "description": "Wake the panel and read its status.",
+      "fields": {
+        "device_id": {
+          "name": "Panel",
+          "description": "The E-Paper panel(s) to use."
+        }
+      }
+    },
+    "sleep": {
+      "name": "Sleep",
+      "description": "Put the panel to sleep now.",
+      "fields": {
+        "device_id": {
+          "name": "Panel",
+          "description": "The E-Paper panel(s) to use."
+        }
+      }
+    },
+    "resend": {
+      "name": "Resend",
+      "description": "Send the last image again.",
+      "fields": {
+        "device_id": {
+          "name": "Panel",
+          "description": "The E-Paper panel(s) to use."
+        }
+      }
+    },
+    "refresh_screen_preview": {
+      "name": "Refresh screen preview",
+      "description": "Ask the panel to upload a picture of what it is showing.",
+      "fields": {
+        "device_id": {
+          "name": "Panel",
+          "description": "The E-Paper panel(s) to use."
+        }
+      }
+    }
+  }
+}

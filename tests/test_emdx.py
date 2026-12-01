@@ -1,0 +1,208 @@
+"""End-to-end tests: real HA core, real TLS, fake panel."""
+from __future__ import annotations
+
+import io
+import json
+
+import pytest
+from PIL import Image
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant import config_entries
+from homeassistant.const import CONF_HOST
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
+from homeassistant.setup import async_setup_component
+
+from custom_components.emdx.const import CONF_BASE_URL, CONF_PIN, DOMAIN
+
+from .fake_panel import PIN, FakePanel
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+@pytest.fixture
+async def panel(socket_enabled):
+    p = FakePanel()
+    await p.start()
+    yield p
+    await p.stop()
+
+
+async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+    assert await async_setup_component(hass, "http", {})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PIN: PIN}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(entry, options={CONF_BASE_URL: "http://127.0.0.1:8123", "scan_interval": 10, "auto_wake": False})
+    await hass.async_block_till_done()
+    return hass.config_entries.async_entries(DOMAIN)[0]
+
+
+def _ent(hass, domain, suffix):
+    matches = [s for s in hass.states.async_all(domain) if s.entity_id.endswith(suffix)]
+    assert matches, f"no {domain}.*{suffix} in {[s.entity_id for s in hass.states.async_all(domain)]}"
+    return matches[0]
+
+
+async def test_wrong_pin(hass: HomeAssistant, panel: FakePanel) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PIN: "000000"})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_pin"}
+    assert panel.auth_attempts == [b"000000"]  # exactly one attempt, bare PIN
+
+
+async def test_setup_and_entities(hass: HomeAssistant, panel: FakePanel) -> None:
+    entry = await _setup(hass)
+    assert entry.title == "EM32DX-ABCD"
+    assert entry.unique_id == "SERIAL0001"
+    assert entry.data["mac"] == "A1:B2:C3:D4:E5:F6"
+    assert _ent(hass, "sensor", "_battery").state == "87"
+    assert _ent(hass, "sensor", "_power_source").state == "usb"
+    assert _ent(hass, "binary_sensor", "_awake").state == "on"
+    assert _ent(hass, "select", "_orientation").state == "landscape"
+    assert _ent(hass, "select", "_sleep_after").state == "20_min"
+    assert _ent(hass, "select", "_content_source").state == "mobile"
+    assert _ent(hass, "select", "_background_colour").state == "white"
+    assert _ent(hass, "switch", "_network_standby").state == "on"
+    assert _ent(hass, "switch", "_sleep_right_after_new_content").state == "off"
+
+
+async def test_settings_send_right_bytes(hass: HomeAssistant, panel: FakePanel) -> None:
+    await _setup(hass)
+    panel.received.clear()
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": _ent(hass, "select", "_orientation").entity_id, "option": "portrait"}, blocking=True)
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": _ent(hass, "select", "_sleep_after").entity_id, "option": "2_hours"}, blocking=True)
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": _ent(hass, "select", "_sleep_after").entity_id, "option": "never"}, blocking=True)
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": _ent(hass, "select", "_background_colour").entity_id, "option": "black"}, blocking=True)
+    await hass.services.async_call("switch", "turn_off",
+        {"entity_id": _ent(hass, "switch", "_network_standby").entity_id}, blocking=True)
+    await hass.services.async_call("switch", "turn_on",
+        {"entity_id": _ent(hass, "switch", "_sleep_right_after_new_content").entity_id}, blocking=True)
+    sets = [(c, d.hex()) for c, d in panel.received]
+    assert (0xC8, "8101") in sets
+    assert (0xC6, "81f00078") in sets  # custom 120 minutes
+    assert (0xC6, "8100") in sets  # never
+    assert (0x21, "900001") in sets
+    assert (0xB5, "00") in sets
+    assert (0xC7, "530101") in sets
+    assert panel.state["portrait"] == 1
+    assert _ent(hass, "select", "_orientation").state == "portrait"
+    assert _ent(hass, "switch", "_network_standby").state == "off"
+
+
+async def test_show_image_end_to_end(hass: HomeAssistant, panel: FakePanel, hass_client_no_auth, tmp_path) -> None:
+    await _setup(hass)
+    # Portrait, so the image must come out 1440x2560
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": _ent(hass, "select", "_orientation").entity_id, "option": "portrait"}, blocking=True)
+    src = tmp_path / "photo.jpg"
+    Image.new("RGB", (800, 600), (200, 30, 30)).save(src)
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "SERIAL0001")})
+
+    resp = await hass.services.async_call(DOMAIN, "show_image",
+        {"device_id": device.id, "file": str(src), "fit": "cover", "wait": 0},
+        blocking=True, return_response=True)
+    (result,) = resp["panels"].values()
+    assert len(panel.download_urls) == 1
+    url = panel.download_urls[0]
+    assert url == result["manifest_url"] and len(url) <= 252
+    assert url.startswith("http://127.0.0.1:8123/api/emdx/")
+
+    # Be the panel: fetch manifest, then image (no User-Agent, like the real panel).
+    client = await hass_client_no_auth()
+    path = url.split("8123", 1)[1]
+    r = await client.get(path, skip_auto_headers=["User-Agent"])
+    assert r.status == 200
+    raw = await r.read()
+    assert b"http:\\/\\/" in raw and b"http://" not in raw  # every slash escaped
+    doc = json.loads(raw)
+    item = doc["schedule"][0]["contents"][0]
+    assert doc["content_type"] == "ImageContent" and doc["deploy_type"] == "MOBILE"
+    assert item["duration"] == 91326 and isinstance(item["file_size"], str)
+    assert item["file_name"] == item["file_id"] + ".png"
+
+    img_path = item["image_url"].split("://", 1)[1].split("/", 1)[1]
+    r = await client.get("/" + img_path, skip_auto_headers=["User-Agent"])
+    assert r.status == 200
+    png = await r.read()
+    assert str(len(png)) == item["file_size"]
+    assert Image.open(io.BytesIO(png)).size == (1440, 2560)
+    await hass.async_block_till_done()
+    assert _ent(hass, "sensor", "_last_image_delivered").state not in ("unknown", "unavailable")
+
+    # Same image again -> same id (panel will skip it); force -> new id.
+    await hass.services.async_call(DOMAIN, "show_image",
+        {"device_id": device.id, "file": str(src), "fit": "cover", "wait": 0}, blocking=True)
+    await hass.services.async_call(DOMAIN, "show_image",
+        {"device_id": device.id, "file": str(src), "fit": "cover", "wait": 0, "force": True}, blocking=True)
+    ids = [u.rsplit("/", 1)[1] for u in panel.download_urls]
+    assert ids[0] == ids[1] and ids[2] != ids[0]
+
+    # Unknown token -> 404
+    r = await client.get("/api/emdx/deadbeef/manifest/x.json")
+    assert r.status == 404
+
+
+async def test_screen_preview(hass: HomeAssistant, panel: FakePanel, hass_client_no_auth) -> None:
+    await _setup(hass)
+    import asyncio
+    import aiohttp
+
+    task = hass.async_create_task(
+        hass.services.async_call("button", "press",
+            {"entity_id": _ent(hass, "button", "_refresh_screen_preview").entity_id}, blocking=True))
+    for _ in range(50):
+        if panel.thumbnail_urls:
+            break
+        await asyncio.sleep(0.05)
+    cb = panel.thumbnail_urls[0]
+    assert cb.endswith("/device-thumbnail")
+    jpg = io.BytesIO()
+    Image.new("RGB", (320, 180), (0, 0, 255)).save(jpg, format="JPEG")
+    form = aiohttp.FormData()
+    form.add_field("device_id", "SERIAL0001")
+    form.add_field("thumbnail_1.jpg", jpg.getvalue(), filename="thumbnail_1.jpg", content_type="image/jpeg")
+    client = await hass_client_no_auth()
+    r = await client.post(cb.split("8123", 1)[1], data=form)
+    assert r.status == 200
+    await task
+    coord = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    assert coord.screen_image == jpg.getvalue()
+
+
+async def test_sleeping_panel_keeps_values(hass: HomeAssistant, panel: FakePanel) -> None:
+    entry = await _setup(hass)
+    await panel.stop()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _ent(hass, "binary_sensor", "_awake").state == "off"
+    assert _ent(hass, "sensor", "_battery").state == "87"  # last known value kept
+
+
+async def test_ssdp_discovery(hass: HomeAssistant, panel: FakePanel) -> None:
+    from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
+
+    info = SsdpServiceInfo(
+        ssdp_usn="uuid:x", ssdp_st="urn:schemas-upnp-org:device:MediaRenderer:1",
+        ssdp_location="http://127.0.0.1:7676/dmr", upnp={"modelName": "EM32DX", "friendlyName": "Hallway", "manufacturer": "Samsung Electronics"},
+    )
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=info)
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "user"
+    tv = SsdpServiceInfo(ssdp_usn="uuid:y", ssdp_st="x", ssdp_location="http://10.0.0.9/", upnp={"modelName": "QE55Q80"})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=tv)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "not_emdx"

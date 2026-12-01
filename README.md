@@ -1,0 +1,78 @@
+# Unsung
+
+**Samsung Color E-Paper (EMDX) for Home Assistant.** Local control of Samsung's EM32DX / EM13DX colour e-paper panels. No Samsung app, account or cloud.
+
+## Install
+
+**HACS (recommended):** HACS → ⋮ → Custom repositories → add `https://github.com/nathanapples/unsung` as type *Integration* → download **Unsung** → restart Home Assistant.
+
+**Manual:** copy `custom_components/emdx` into your Home Assistant `config/custom_components/` folder and restart.
+
+## Add the panel
+
+1. Wake the panel (press its button).
+2. **Settings → Devices & services → Add integration → Unsung: Samsung E-Paper**, or accept the discovered panel.
+3. Enter its IP address and its 6-digit PIN.
+
+The panel locks PIN entry after 5 wrong attempts, and the integration tries exactly once per submit.
+
+## Send images
+
+Action `emdx.show_image`, with exactly one source:
+
+| Source | Example |
+|---|---|
+| `media` | pick from the media browser |
+| `url` | a Puppet dashboard screenshot: `http://homeassistant.local:10000/lovelace/0?viewport=2560x1440` |
+| `entity_id` | `camera.back_door` (e.g. a Frigate snapshot) or any `image.*` entity |
+| `file` | `/media/photos/garden.jpg` (the folder must be in `allowlist_external_dirs`) |
+
+Options: `fit` (contain / cover / stretch), `rotate`, `background`, `color_mode`
+(`panel` lets the panel dither, `grayscale` is best for text, `six_color` dithers in HA),
+`brightness`, `contrast`, `saturation`, `sharpen`, `force`, and `wait` (seconds to wait for the panel's download).
+
+Images are resized to 2560×1440, or 1440×2560 when the panel is in portrait.
+Sending an identical image twice is skipped by the panel unless `force: true`.
+
+```yaml
+action: emdx.show_image
+data:
+  device_id: <your panel>
+  url: "http://homeassistant.local:10000/lovelace/eink?viewport=2560x1440"
+  fit: cover
+  saturation: 130
+```
+
+## Entities
+
+- **Sensors:** battery, power source, last image delivered
+- **Binary sensors:** awake, charging
+- **Selects:** orientation, sleep after, background colour, content source (must be *Mobile* for images from HA)
+- **Switches:** network standby (needed for remote wake), sleep right after new content
+- **Buttons:** wake, sleep now, resend last image, refresh screen preview
+- **Images:** last image sent; screen preview (the panel's own capture of what it shows)
+
+## How it works
+
+The panel is controlled with Samsung's Secure MDC protocol (TLS on TCP 1515, PIN auth).
+To change the picture, HA serves a small JSON manifest and the PNG from its own web server
+(at `/api/emdx/<random token>/…`; the panel cannot send credentials) and sends the panel
+MDC command `C7 53` with the manifest URL. The panel downloads both and redraws in about 20 s.
+A sleeping panel is woken with Wake-on-LAN, which requires network standby to be on.
+
+Status checks never wake a sleeping panel. While it sleeps, the last known values stay visible,
+and **Awake** shows off.
+
+## Credits
+
+The protocol was worked out by decompiling the Samsung E-Paper Android app, and cross-checked against:
+[a-elkaim/emdx-controller](https://github.com/a-elkaim/emdx-controller) (ISC),
+[Here-Be-Dragons/samsung-epaper-calendar](https://github.com/Here-Be-Dragons/samsung-epaper-calendar) (MIT),
+[lexdoudkin/frontpage](https://github.com/lexdoudkin/frontpage) (MIT),
+[fayep/Joyous](https://github.com/fayep/Joyous) and
+[vgavro/samsung-mdc](https://github.com/vgavro/samsung-mdc).
+Not affiliated with or endorsed by Samsung. Samsung is a trademark of Samsung Electronics Co., Ltd.
+
+## License
+
+MIT

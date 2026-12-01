@@ -1,0 +1,386 @@
+"""Minimal async Secure MDC client for Samsung Color E-Paper (EMDX) panels.
+
+No third-party dependencies. Protocol notes:
+  * TCP 1515. The panel sends the banner ``MDCSTART<<TLS>>``, then both sides speak TLS
+    (self-signed certificate, not verified). The client writes the PIN as raw bytes and
+    the panel answers ``MDCAUTH<<PASS>>`` or ``MDCAUTH<<FAIL:0x01>>`` (wrong PIN) /
+    ``MDCAUTH<<FAIL:0x02>>`` (blocked after too many attempts).
+  * Request frame ``AA cmd id len data... sum``; response ``AA FF id len ack cmd payload... sum``
+    where ``len`` counts ack + cmd + payload and ``sum`` is the low byte of every byte after AA.
+
+Command and sub-command values come from our own decompilation of the Samsung E-Paper
+Android app (com.samsung.android.ePaperApp 1.3.3), cross-checked against the protocol
+notes of a-elkaim/emdx-controller (ISC), Here-Be-Dragons/samsung-epaper-calendar (MIT)
+and lexdoudkin/frontpage (MIT).
+"""
+from __future__ import annotations
+
+import asyncio
+import ssl
+from dataclasses import dataclass, field
+
+MDC_PORT = 1515
+HEADER = 0xAA
+ACK = 0x41
+NAK = 0x4E
+
+
+class MDCError(Exception):
+    """Base error."""
+
+
+class MDCAuthError(MDCError):
+    """Wrong PIN or PIN blocked."""
+
+    def __init__(self, message: str, blocked: bool = False) -> None:
+        super().__init__(message)
+        self.blocked = blocked
+
+
+class MDCNak(MDCError):
+    """The panel refused a command."""
+
+
+class CMD:
+    SERIAL_NUMBER = 0x0B
+    SOFTWARE_VERSION = 0x0E
+    POWER = 0x11
+    BATTERY = 0x1B  # also hosts Wi-Fi MAC and other subs
+    SCREEN = 0x21
+    DEVICE_NAME = 0x67
+    NETWORK_STANDBY = 0xB5
+    SLEEP_TIME = 0xC6
+    CONTENT = 0xC7
+    ORIENTATION = 0xC8
+
+
+class SUB:
+    BATTERY = 0x73
+    WIFI_MAC = 0x81
+    SLEEP_TIME = 0x81
+    CONTENT_DOWNLOAD = 0x53  # with 0x80 len url
+    IMMEDIATE_SLEEP = 0x53  # with 0x01 on/off
+    THUMBNAIL = 0x54
+    CONTENT_PLAYER = 0x81
+    ORIENTATION = 0x81
+    BG_COLOR = 0x90
+
+
+CONTENT_PLAYERS = {1: "custom_app", 3: "usb", 4: "mobile", 5: "vxt"}
+BG_COLORS = ["white", "black", "red", "green", "blue", "yellow"]
+POWER_SOURCES = {0: "battery", 1: "ac", 2: "usb", 3: "wireless"}
+
+# Auto-sleep presets: minutes -> code. 0 = never. Anything else is "custom" (0xF0 hi lo).
+SLEEP_PRESETS = {5: 6, 10: 7, 20: 8, 30: 9, 60: 10}
+
+
+def checksum(data: bytes) -> int:
+    return sum(data) & 0xFF
+
+
+def encode(cmd: int, data: bytes = b"", display_id: int = 0) -> bytes:
+    if len(data) > 255:
+        raise MDCError("MDC payload too long")
+    body = bytes([cmd, display_id, len(data)]) + bytes(data)
+    return bytes([HEADER]) + body + bytes([checksum(body)])
+
+
+def content_download_data(url: str) -> bytes:
+    raw = url.encode()
+    if len(raw) > 252:
+        raise MDCError(f"URL too long for the panel ({len(raw)} > 252 bytes)")
+    return bytes([SUB.CONTENT_DOWNLOAD, 0x80, len(raw)]) + raw
+
+
+def thumbnail_data(url: str) -> bytes:
+    raw = url.encode()
+    if len(raw) > 254:
+        raise MDCError("thumbnail callback URL too long")
+    return bytes([SUB.THUMBNAIL]) + raw
+
+
+def sleep_time_data(minutes: int) -> bytes:
+    if minutes <= 0:
+        return bytes([0])
+    if minutes in SLEEP_PRESETS:
+        return bytes([SLEEP_PRESETS[minutes]])
+    if not 5 <= minutes <= 23 * 60 + 59:
+        raise MDCError("sleep time must be 5 minutes to 23 h 59 min, or 0 for never")
+    return bytes([0xF0, minutes >> 8, minutes & 0xFF])
+
+
+def parse_sleep_time(data: bytes) -> int | None:
+    """Minutes before auto sleep, 0 = never, None = unknown."""
+    if not data:
+        return None
+    if data[0] == 0:
+        return 0
+    if data[0] == 0xF0 and len(data) >= 3:
+        return (data[1] << 8) | data[2]
+    for minutes, code in SLEEP_PRESETS.items():
+        if code == data[0]:
+            return minutes
+    return None
+
+
+def text(payload: bytes) -> str:
+    return payload.split(b"\0", 1)[0].decode(errors="replace").strip()
+
+
+@dataclass
+class Battery:
+    level: int
+    charging: bool
+    power_source: str | None
+    raw: bytes = field(repr=False, default=b"")
+
+    @property
+    def plugged_in(self) -> bool | None:
+        if self.power_source is None:
+            return None
+        return self.power_source != "battery"
+
+
+def parse_battery(payload: bytes) -> Battery:
+    # 73 CC PP HH LL ?? SS : echo, charging, present, health, level, ?, power source
+    if len(payload) < 5:
+        raise MDCError(f"battery reply too short: {payload.hex()}")
+    src = payload[6] if len(payload) > 6 else None
+    return Battery(
+        level=payload[4],
+        charging=payload[1] == 0x01,
+        power_source=POWER_SOURCES.get(src) if src is not None else None,
+        raw=payload,
+    )
+
+
+def parse_wifi_mac(payload: bytes) -> str | None:
+    hexstr = "".join(c for c in text(payload) if c not in ":-")
+    if len(hexstr) != 12:
+        return None
+    try:
+        int(hexstr, 16)
+    except ValueError:
+        return None
+    return ":".join(hexstr[i : i + 2] for i in range(0, 12, 2)).upper()
+
+
+class MDCSession:
+    """One authenticated connection. Use ``async with MDCSession(host, pin) as s:``.
+
+    The panel handles one session at a time reliably, so keep sessions short and
+    serialize them (the integration does this with a lock).
+    """
+
+    def __init__(
+        self,
+        host: str,
+        pin: str,
+        *,
+        port: int = MDC_PORT,
+        display_id: int = 0,
+        connect_timeout: float = 10,
+        command_timeout: float = 8,
+    ) -> None:
+        self.host = host
+        self.pin = str(pin)
+        self.port = port
+        self.display_id = display_id
+        self.connect_timeout = connect_timeout
+        self.command_timeout = command_timeout
+        self._reader: asyncio.StreamReader | None = None
+        self._writer: asyncio.StreamWriter | None = None
+        self._buf = b""
+
+    async def __aenter__(self) -> "MDCSession":
+        await self.connect()
+        return self
+
+    async def __aexit__(self, *exc) -> None:
+        await self.close()
+
+    async def connect(self) -> None:
+        try:
+            self._reader, self._writer = await asyncio.wait_for(
+                asyncio.open_connection(self.host, self.port), self.connect_timeout
+            )
+        except (OSError, asyncio.TimeoutError) as err:
+            raise MDCError(f"cannot reach {self.host}:{self.port} ({err!r})") from err
+        try:
+            banner = await self._read_until(b">>", self.connect_timeout)
+            if b"MDCSTART<<TLS>>" not in banner:
+                raise MDCError(f"unexpected banner {banner!r} (Secure MDC not enabled?)")
+            ctx = await asyncio.get_running_loop().run_in_executor(None, _client_ssl_context)
+            await self._writer.start_tls(ctx)
+            self._buf = b""
+            self._writer.write(self.pin.encode())
+            await self._writer.drain()
+            resp = await self._read_until(b">>", self.connect_timeout)
+        except (OSError, asyncio.TimeoutError, ssl.SSLError) as err:
+            await self.close()
+            raise MDCError(f"handshake with {self.host} failed ({err!r})") from err
+        if b"MDCAUTH<<PASS>>" in resp:
+            return
+        await self.close()
+        if b"FAIL:0x02" in resp:
+            raise MDCAuthError("PIN blocked after too many attempts", blocked=True)
+        if b"FAIL" in resp:
+            raise MDCAuthError("wrong PIN")
+        raise MDCError(f"unexpected auth reply {resp!r}")
+
+    async def close(self) -> None:
+        if self._writer is not None:
+            self._writer.close()
+            try:
+                await asyncio.wait_for(self._writer.wait_closed(), 3)
+            except Exception:  # noqa: BLE001 - best effort
+                pass
+        self._reader = self._writer = None
+        self._buf = b""
+
+    async def _read_until(self, marker: bytes, timeout: float) -> bytes:
+        async def _inner() -> bytes:
+            while marker not in self._buf:
+                chunk = await self._reader.read(256)
+                if not chunk:
+                    raise MDCError("connection closed by panel")
+                self._buf += chunk
+            idx = self._buf.index(marker) + len(marker)
+            out, self._buf = self._buf[:idx], self._buf[idx:]
+            return out
+
+        return await asyncio.wait_for(_inner(), timeout)
+
+    async def command(self, cmd: int, data: bytes = b"", *, expect_reply: bool = True) -> bytes:
+        """Send a command; return the reply payload (after ack and cmd bytes)."""
+        if self._writer is None:
+            raise MDCError("not connected")
+        self._writer.write(encode(cmd, data, self.display_id))
+        await self._writer.drain()
+        if not expect_reply:
+            return b""
+        try:
+            return await asyncio.wait_for(self._read_reply(cmd), self.command_timeout)
+        except asyncio.TimeoutError as err:
+            raise MDCError(f"no reply to command 0x{cmd:02X}") from err
+
+    async def _read_reply(self, cmd: int) -> bytes:
+        while True:
+            # Frame: AA FF id len ack cmd payload sum
+            while True:
+                start = self._buf.find(bytes([HEADER, 0xFF]))
+                if start >= 0 and len(self._buf) >= start + 4:
+                    need = start + 4 + self._buf[start + 3] + 1
+                    if len(self._buf) >= need:
+                        break
+                elif start < 0:
+                    self._buf = self._buf[-1:]  # keep a possible lone AA
+                chunk = await self._reader.read(1024)
+                if not chunk:
+                    raise MDCError("connection closed by panel")
+                self._buf += chunk
+            length = self._buf[start + 3]
+            frame = self._buf[start : start + 5 + length]
+            self._buf = self._buf[start + 5 + length :]
+            if checksum(frame[1:-1]) != frame[-1]:
+                raise MDCError("bad checksum in reply")
+            ack, rcmd, payload = frame[4], frame[5], frame[6:-1]
+            if rcmd != cmd:
+                continue  # stale reply
+            if ack == NAK:
+                raise MDCNak(f"panel refused command 0x{cmd:02X} ({payload.hex()})")
+            return payload
+
+    # ------------------------------------------------------------------ commands
+    async def battery(self) -> Battery:
+        return parse_battery(await self.command(CMD.BATTERY, bytes([SUB.BATTERY])))
+
+    async def wifi_mac(self) -> str | None:
+        p = await self.command(CMD.BATTERY, bytes([SUB.WIFI_MAC]))
+        return parse_wifi_mac(p[1:] if p[:1] == bytes([SUB.WIFI_MAC]) else p)
+
+    async def serial_number(self) -> str:
+        return text(await self.command(CMD.SERIAL_NUMBER))
+
+    async def software_version(self) -> str:
+        return text(await self.command(CMD.SOFTWARE_VERSION))
+
+    async def device_name(self) -> str:
+        return text(await self.command(CMD.DEVICE_NAME))
+
+    async def portrait(self) -> bool:
+        p = await self.command(CMD.ORIENTATION, bytes([SUB.ORIENTATION]))
+        return len(p) > 1 and p[1] == 1
+
+    async def set_portrait(self, portrait: bool) -> None:
+        await self.command(CMD.ORIENTATION, bytes([SUB.ORIENTATION, int(portrait)]))
+
+    async def sleep_time(self) -> int | None:
+        p = await self.command(CMD.SLEEP_TIME, bytes([SUB.SLEEP_TIME]))
+        return parse_sleep_time(p[1:])
+
+    async def set_sleep_time(self, minutes: int) -> None:
+        await self.command(CMD.SLEEP_TIME, bytes([SUB.SLEEP_TIME]) + sleep_time_data(minutes))
+
+    async def immediate_sleep(self) -> bool:
+        p = await self.command(CMD.CONTENT, bytes([SUB.IMMEDIATE_SLEEP]))
+        return p[1:3] == b"\x01\x01"
+
+    async def set_immediate_sleep(self, on: bool) -> None:
+        await self.command(CMD.CONTENT, bytes([SUB.IMMEDIATE_SLEEP, 1, int(on)]))
+
+    async def network_standby(self) -> bool:
+        p = await self.command(CMD.NETWORK_STANDBY)
+        return p[:1] == b"\x01"
+
+    async def set_network_standby(self, on: bool) -> None:
+        await self.command(CMD.NETWORK_STANDBY, bytes([int(on)]))
+
+    async def background_color(self) -> str | None:
+        p = await self.command(CMD.SCREEN, bytes([SUB.BG_COLOR]))
+        idx = p[2] if len(p) > 2 else None
+        return BG_COLORS[idx] if idx is not None and idx < len(BG_COLORS) else None
+
+    async def set_background_color(self, color: str) -> None:
+        await self.command(CMD.SCREEN, bytes([SUB.BG_COLOR, 0x00, BG_COLORS.index(color)]))
+
+    async def content_player(self) -> str | None:
+        p = await self.command(CMD.CONTENT, bytes([SUB.CONTENT_PLAYER]))
+        return CONTENT_PLAYERS.get(p[1]) if len(p) > 1 else None
+
+    async def set_content_player(self, player: str) -> None:
+        code = next(k for k, v in CONTENT_PLAYERS.items() if v == player)
+        await self.command(CMD.CONTENT, bytes([SUB.CONTENT_PLAYER, code]))
+
+    async def content_download(self, manifest_url: str) -> None:
+        await self.command(CMD.CONTENT, content_download_data(manifest_url))
+
+    async def request_thumbnail(self, callback_url: str) -> None:
+        await self.command(CMD.CONTENT, thumbnail_data(callback_url))
+
+    async def sleep(self) -> None:
+        """Sleep now. The panel may drop the connection instead of replying."""
+        try:
+            await self.command(CMD.POWER, b"\x00")
+        except MDCError:
+            pass
+
+
+def _client_ssl_context() -> ssl.SSLContext:
+    # Created in an executor: loading defaults touches the filesystem.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        ctx.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+    except (ValueError, ssl.SSLError):
+        pass
+    return ctx
+
+
+def wake_on_lan_packet(mac: str) -> bytes:
+    raw = bytes.fromhex(mac.replace(":", "").replace("-", ""))
+    if len(raw) != 6:
+        raise ValueError("bad MAC address")
+    return b"\xff" * 6 + raw * 16
