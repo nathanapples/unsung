@@ -38,6 +38,7 @@ class CalendarData:
     items: dict[dt.date, list[Item]] = field(default_factory=dict)
     bands: list[Band] = field(default_factory=list)
     holidays: dict[dt.date, str] = field(default_factory=dict)
+    legend: list[tuple[str, tuple]] = field(default_factory=list)  # (calendar name, colour)
 
 
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
@@ -95,6 +96,18 @@ def render(
         while x <= band.end:
             band_days.setdefault(x, band)
             x += dt.timedelta(days=1)
+
+    if data.legend:
+        f_leg = _font("Bold", 17 * min(s, 1.5))
+        lx = M + bw - 4
+        for name, color in reversed(data.legend):
+            w = d.textlength(name, font=f_leg)
+            lx -= w
+            d.text((lx, M - 2), name, font=f_leg, fill=color)
+            lx -= 14 * min(s, 1.5) + 8
+            r0 = 6 * min(s, 1.5)
+            d.ellipse([lx, M + 6 * min(s, 1.5) - r0 + 4, lx + 2 * r0, M + 6 * min(s, 1.5) + r0 + 4], fill=color)
+            lx -= 18
 
     y, m = first_month.year, first_month.month
     for i in range(months):

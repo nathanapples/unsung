@@ -69,34 +69,29 @@ data:
   saturation: 130
 ```
 
-## Show a calendar
+## Calendar page
 
-Action `emdx.show_calendar` draws events from any Home Assistant calendar entities (Google
-Calendar, CalDAV, Local Calendar…) and sends the page to the panel.
+Turn any panel into a live family calendar: **Settings → Devices & services → Unsung →
+Configure → Calendar page**.
 
-- `view: year` writes each day's events into a whole year; `view: three_months` shows this
-  month and the next two with bigger boxes and start times.
-- Several calendars can be combined; the first is written in black, the others in blue, green and red.
-- `holiday_calendar` puts public holidays in red (observances are skipped unless `include_observances`).
-- All-day events lasting several days (trips, visits) are drawn as green bands.
-- `labels` renames or hides events: text to look for → label (empty hides). Handy for a kitchen
-  display: `{"dentist": "Appt", "credit card": ""}`.
-- An unchanged page keeps the same id, so the panel isn't made to redraw for nothing.
+- **Calendars:** pick any calendar entities (Google Calendar, CalDAV, Local Calendar…). To add
+  someone else's calendar, add their account to Home Assistant's Google Calendar integration,
+  or share their calendar with yours in Google, then pick it here. The first calendar is written
+  in black, the others in blue, green and red, with a small legend.
+- **Private calendars:** events show only as "<name> busy", without titles.
+- **Private words:** titles containing these words show as "Appt" (doctor, dentist, therapy… editable).
+- **Holiday calendar:** public holidays in red.
+- **View:** a whole year, or this month and the next two (bigger, with times). It moves on to the
+  new year or month by itself.
+- **Update every:** default 6 hours. An unchanged page doesn't make the panel redraw.
+  The **Update calendar** button redraws it now.
 
-Update it every 6 hours:
+Titles are tidied up automatically ("Reservation at Bistro" → "Bistro", flight numbers dropped,
+duplicates merged), and all-day events lasting several days are drawn as green bands, with
+back-to-back bookings of the same name merged into one.
 
-```yaml
-triggers:
-  - trigger: time_pattern
-    hours: "/6"
-actions:
-  - action: emdx.show_calendar
-    data:
-      device_id: <your panel>
-      calendars: [calendar.family]
-      holiday_calendar: calendar.holidays_in_united_states
-      view: year
-```
+The same page can be drawn on demand with the action `emdx.show_calendar`, which takes the same
+settings plus optional `labels` rules (text to look for → label; an empty label hides the event).
 
 ## Entities
 

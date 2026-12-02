@@ -96,6 +96,7 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         self.screen_content_type: str = "image/jpeg"
         self.screen_at: datetime | None = None
         self._screen_event = asyncio.Event()
+        self.calendar_page = None  # CalendarPage when enabled in the options
         self.data = PanelState()
 
     # ------------------------------------------------------------- connection
@@ -342,6 +343,11 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         except (OSError, ValueError) as err:
             raise HomeAssistantError(f"Could not read that image: {err}") from err
         return await self.async_push_png(png, force=force, wait=wait)
+
+    async def async_update_calendar(self) -> None:
+        if self.calendar_page is None:
+            raise HomeAssistantError("The calendar page is off. Turn it on in this panel's options.")
+        await self.calendar_page.async_update(force=True)
 
     async def async_resend(self) -> dict[str, Any]:
         if self.last_image_png is None:

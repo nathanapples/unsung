@@ -128,3 +128,74 @@ async def test_same_label_bands_merge(hass: HomeAssistant, fake_calendars) -> No
     })
     data, _, _ = await calendar_view.async_build_data(hass, call, dt.date(2026, 6, 1))
     assert [(b.start, b.end, b.label) for b in data.bands] == [(dt.date(2026, 6, 1), dt.date(2026, 6, 5), "Camping")]
+
+
+def test_clean_title_and_private_words() -> None:
+    assert calendar_view.clean_title("Reservation at One Legged Magpie") == "One Legged Magpie"
+    assert calendar_view.clean_title("Flight to Spokane (AS 2224)") == "Flight to Spokane"
+    assert calendar_view.clean_title("Stay at Big Sky Resort") == "Big Sky Resort"
+    assert calendar_view.clean_title("  art   walk ") == "Art walk"
+    words = calendar_view.parse_words("doctor, dr., dentist, vet")
+    assert calendar_view._has_word("Dr Breetz for Sage", words)
+    assert calendar_view._has_word("Dentist cleaning", words)
+    assert calendar_view._has_word("Ramona to the vet", words)
+    assert not calendar_view._has_word("Drawing class", words)
+    assert not calendar_view._has_word("Veterans Day parade", words)
+
+
+async def test_private_calendar_and_legend(hass: HomeAssistant, fake_calendars) -> None:
+    hass.states.async_set("calendar.home", "off", {"friendly_name": "Nathan"})
+    hass.states.async_set("calendar.kid", "off", {"friendly_name": "Patience Personal"})
+    call = calendar_view.SHOW_CALENDAR_SCHEMA({
+        "device_id": "x", "calendars": ["calendar.home", "calendar.kid"], "private_calendars": ["calendar.kid"],
+        "view": "three_months", "start": "2026-05-01",
+    })
+    data, _, _ = await calendar_view.async_build_data(hass, call, dt.date(2026, 5, 1))
+    texts = [i.text for i in data.items[dt.date(2026, 5, 4)]]
+    assert "Patience busy" in texts and "Soccer" not in texts
+    assert data.items[dt.date(2026, 5, 5)][0].text == "Appt"  # "Dr Smith" via default private words
+    assert [n for n, _c in data.legend] == ["Nathan", "Patience Personal"]
+
+
+async def test_calendar_page_options_schedule_and_button(
+    hass: HomeAssistant, panel: FakePanel, fake_calendars, freezer
+) -> None:
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    entry = await _setup(hass)
+    # Panel options -> Calendar page
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] == "menu" and set(result["menu_options"]) == {"calendar", "panel"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "calendar"})
+    assert result["step_id"] == "calendar"
+    bad = await hass.config_entries.options.async_configure(result["flow_id"], {"calendar_enabled": True, "calendars": [],
+        "view": "year", "calendar_hours": 6})
+    assert bad["errors"] == {"calendars": "no_calendars"}
+    result = await hass.config_entries.options.async_configure(bad["flow_id"], {
+        "calendar_enabled": True, "calendars": ["calendar.home"], "holiday_calendar": "calendar.holidays",
+        "view": "three_months", "calendar_hours": 6,
+    })
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_get_entry(entry.entry_id)
+    assert entry.options["base_url"] == "http://127.0.0.1:8123"  # panel options kept
+    coord = entry.runtime_data
+    assert coord.calendar_page is not None and coord.calendar_page.hours == 6
+
+    # Button: update now
+    buttons = [s.entity_id for s in hass.states.async_all("button") if s.entity_id.endswith("_update_calendar")]
+    assert buttons
+    await hass.services.async_call("button", "press", {"entity_id": buttons[0]}, blocking=True)
+    assert len(panel.download_urls) == 1
+    assert fake_calendars[-1]["entity_id"] == ["calendar.home", "calendar.holidays"]
+
+    # Schedule: a first run shortly after setup, then every 6 hours by itself
+    calls_before = len(fake_calendars)
+    freezer.tick(dt.timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(fake_calendars) == calls_before + 1
+    freezer.tick(dt.timedelta(hours=6))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(fake_calendars) == calls_before + 2

@@ -93,6 +93,13 @@
     "step": {
       "init": {
         "title": "Panel options",
+        "menu_options": {
+          "calendar": "Calendar page",
+          "panel": "Connection and status checks"
+        }
+      },
+      "panel": {
+        "title": "Connection and status checks",
         "data": {
           "scan_interval": "Status check interval (minutes, 0 = never)",
           "auto_wake": "Wake the panel automatically before sending",
@@ -102,7 +109,31 @@
           "scan_interval": "Status checks never wake a sleeping panel. On battery, longer is better.",
           "base_url": "For example http://192.168.5.10:8123. Only needed if automatic detection picks the wrong address."
         }
+      },
+      "calendar": {
+        "title": "Calendar page",
+        "description": "Show your calendars on this panel and keep them up to date. Any calendar in Home Assistant works: add another person's Google calendar (or one shared with you) to Home Assistant, then pick it here.",
+        "data": {
+          "calendar_enabled": "Show the calendar page",
+          "calendars": "Calendars",
+          "private_calendars": "Private calendars",
+          "holiday_calendar": "Holiday calendar",
+          "view": "View",
+          "calendar_hours": "Update every",
+          "private_words": "Private words"
+        },
+        "data_description": {
+          "calendars": "Events from these are written in. The first is black, the others blue, green and red, with a small legend.",
+          "private_calendars": "Pick any of the calendars above whose events should only show as '<name> busy', without titles.",
+          "holiday_calendar": "Its public holidays are shown in red, e.g. Holidays in United States.",
+          "view": "A whole year, or this month and the next two (bigger, with times). It moves on to the new year or month by itself.",
+          "calendar_hours": "An unchanged page doesn't make the panel redraw.",
+          "private_words": "Events whose titles contain any of these words (comma-separated) show as 'Appt'."
+        }
       }
+    },
+    "error": {
+      "no_calendars": "Pick at least one calendar."
     }
   },
   "entity": {
@@ -194,6 +225,9 @@
       },
       "refresh_screen": {
         "name": "Refresh screen preview"
+      },
+      "update_calendar": {
+        "name": "Update calendar"
       }
     },
     "image": {
@@ -364,7 +398,7 @@
         },
         "labels": {
           "name": "Labels",
-          "description": "Rename or hide events: text to look for → label to show. An empty label hides the event. First match wins."
+          "description": "Optional extra rules: text to look for → label to show. An empty label hides the event."
         },
         "multi_day_as_bands": {
           "name": "Multi-day events as bands",
@@ -381,6 +415,14 @@
         "wait": {
           "name": "Wait",
           "description": "Seconds to wait for the panel to download the page."
+        },
+        "private_calendars": {
+          "name": "Private calendars",
+          "description": "Events from these calendars show only as '<name> busy'."
+        },
+        "private_words": {
+          "name": "Private words",
+          "description": "Titles containing any of these words (comma-separated) show as 'Appt'."
         }
       }
     }

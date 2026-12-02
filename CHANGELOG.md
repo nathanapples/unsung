@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- **Calendar page in the panel's settings** (Configure → Calendar page): pick calendars, private calendars, a holiday calendar, the view and how often to update. No automation needed, and it rolls over to the new year or month by itself.
+- Works for anyone's calendars: titles are tidied up generically, private calendars show only "<name> busy", and titles with private words (doctor, dentist, therapy…) show as "Appt".
+- A legend shows whose colour is whose when several calendars are combined.
+- New **Update calendar** button.
+
 ## 0.4.0
 
 - New action **Show calendar**: draws events from your Home Assistant calendars as a whole year or three months (with times) and sends it to the panel. Combine calendars, mark holidays, show trips as bands, and rename or hide private events.

@@ -18,7 +18,9 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLOR_MODES, DOMAIN, FIT_MODES
 from .coordinator import EMDXCoordinator
+from .calendar_page import CalendarPage, page_config
 from .calendar_view import register as register_calendar
+from .const import CONF_CAL_HOURS, DEFAULT_CAL_HOURS
 from .views import async_register_views
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,6 +111,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: EMDXConfigEntry) -> bool
     await coord.async_refresh()  # never raises for a sleeping panel
     entry.runtime_data = coord
     hass.data[DOMAIN]["tokens"][coord.token] = coord
+    if (cfg := page_config(dict(entry.options))) is not None:
+        coord.calendar_page = CalendarPage(hass, coord, cfg, entry.options.get(CONF_CAL_HOURS, DEFAULT_CAL_HOURS))
+        coord.calendar_page.async_start()
+        entry.async_on_unload(coord.calendar_page.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True

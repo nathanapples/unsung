@@ -32,3 +32,18 @@ SLEEP_OPTIONS = {"never": 0, "5_min": 5, "10_min": 10, "20_min": 20, "30_min": 3
 
 FIT_MODES = ["contain", "cover", "stretch"]
 COLOR_MODES = ["panel", "grayscale", "six_color"]
+
+# Built-in calendar page (panel options)
+CONF_CAL_ENABLED = "calendar_enabled"
+CONF_CALENDARS = "calendars"
+CONF_PRIVATE_CALENDARS = "private_calendars"
+CONF_HOLIDAY_CALENDAR = "holiday_calendar"
+CONF_VIEW = "view"
+CONF_CAL_HOURS = "calendar_hours"
+CONF_PRIVATE_WORDS = "private_words"
+DEFAULT_CAL_HOURS = 6
+# Titles containing these words show as "Appt" (editable in the panel's options).
+DEFAULT_PRIVATE_WORDS = (
+    "doctor, dr., doc, dentist, orthodontist, dermatology, therapy, therapist, counseling, clinic, "
+    "hospital, medical, surgery, checkup, physical, eye exam, appointment, appt, vet"
+)

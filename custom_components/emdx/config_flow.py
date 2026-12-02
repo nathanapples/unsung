@@ -19,6 +19,15 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AUTO_WAKE,
+    CONF_CAL_ENABLED,
+    CONF_CAL_HOURS,
+    CONF_CALENDARS,
+    CONF_HOLIDAY_CALENDAR,
+    CONF_PRIVATE_CALENDARS,
+    CONF_PRIVATE_WORDS,
+    CONF_VIEW,
+    DEFAULT_CAL_HOURS,
+    DEFAULT_PRIVATE_WORDS,
     CONF_BASE_URL,
     CONF_MAC,
     CONF_PIN,
@@ -405,13 +414,21 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class EMDXOptionsFlow(OptionsFlow):
+    """Two pages: panel connection settings, and the built-in calendar page."""
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="init", menu_options=["calendar", "panel"])
+
+    def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
+        return self.async_create_entry(data={**self.config_entry.options, **changes})
+
+    async def async_step_panel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             user_input[CONF_BASE_URL] = (user_input.get(CONF_BASE_URL) or "").strip()
-            return self.async_create_entry(data=user_input)
+            return self._save(user_input)
         opts = self.config_entry.options
         return self.async_show_form(
-            step_id="init",
+            step_id="panel",
             data_schema=vol.Schema(
                 {
                     vol.Required(
@@ -421,4 +438,43 @@ class EMDXOptionsFlow(OptionsFlow):
                     vol.Optional(CONF_BASE_URL, description={"suggested_value": opts.get(CONF_BASE_URL, "")}): str,
                 }
             ),
+        )
+
+    async def async_step_calendar(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        opts = self.config_entry.options
+        if user_input is not None:
+            user_input.setdefault(CONF_CALENDARS, [])
+            user_input.setdefault(CONF_PRIVATE_CALENDARS, [])
+            user_input[CONF_HOLIDAY_CALENDAR] = user_input.get(CONF_HOLIDAY_CALENDAR) or ""
+            if user_input.get(CONF_CAL_ENABLED) and not user_input[CONF_CALENDARS]:
+                errors[CONF_CALENDARS] = "no_calendars"
+            else:
+                return self._save(user_input)
+        cal = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar", multiple=True))
+        current = user_input or opts
+        return self.async_show_form(
+            step_id="calendar",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CAL_ENABLED, default=current.get(CONF_CAL_ENABLED, False)): bool,
+                    vol.Optional(CONF_CALENDARS, description={"suggested_value": current.get(CONF_CALENDARS, [])}): cal,
+                    vol.Optional(
+                        CONF_PRIVATE_CALENDARS, description={"suggested_value": current.get(CONF_PRIVATE_CALENDARS, [])}
+                    ): cal,
+                    vol.Optional(
+                        CONF_HOLIDAY_CALENDAR, description={"suggested_value": current.get(CONF_HOLIDAY_CALENDAR) or None}
+                    ): selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar")),
+                    vol.Required(CONF_VIEW, default=current.get(CONF_VIEW, "year")): selector.SelectSelector(
+                        selector.SelectSelectorConfig(options=["year", "three_months"], translation_key="view")
+                    ),
+                    vol.Required(CONF_CAL_HOURS, default=current.get(CONF_CAL_HOURS, DEFAULT_CAL_HOURS)):
+                        selector.NumberSelector(selector.NumberSelectorConfig(
+                            min=1, max=24, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="h")),
+                    vol.Optional(
+                        CONF_PRIVATE_WORDS, default=current.get(CONF_PRIVATE_WORDS, DEFAULT_PRIVATE_WORDS)
+                    ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+                }
+            ),
+            errors=errors,
         )
