@@ -237,3 +237,18 @@ def test_lanes_stack_overlapping_bands() -> None:
     assert lanes["Closed"] == (0, 0, 6)
     assert lanes["Away"] == (1, 0, 1)
     assert lanes["Trip"] == (1, 4, 5)  # reuses the free lane
+
+
+def test_shared_event_keeps_both_colours() -> None:
+    from custom_components.emdx.calendar_render import RED, YELLOW
+    from custom_components.emdx.calendar_view import _share
+
+    kept, other = Item("Kitchen Party", RED), Item("Kitchen Party", YELLOW)
+    _share(kept, other)
+    _share(kept, other)  # once only
+    assert kept.also == [(YELLOW, False)]
+    # Drawing a shared bubble works for items and bands
+    data = CalendarData(items={dt.date(2026, 5, 4): [kept]},
+                        bands=[Band(dt.date(2026, 5, 6), dt.date(2026, 5, 8), "Trip", RED, also=[(YELLOW, False)])])
+    assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 1),
+                  portrait=True, show_times=False)

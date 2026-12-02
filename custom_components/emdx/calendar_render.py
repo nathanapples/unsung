@@ -38,6 +38,7 @@ class Item:
     color: tuple = BLUE
     time: str | None = None  # "6p", "5:30p" for timed events
     outline: bool = False
+    also: list = field(default_factory=list)  # (colour, outline) of other calendars it's on
 
 
 @dataclass
@@ -48,6 +49,7 @@ class Band:
     color: tuple = GREEN
     outline: bool = False
     order: int = 0  # which calendar it came from
+    also: list = field(default_factory=list)  # (colour, outline) of other calendars it's on
 
 
 @dataclass
@@ -92,17 +94,38 @@ def _ink(color: tuple) -> tuple:
     return BLACK if color == YELLOW else WHITE
 
 
-def _pill(d, box, text, font, color, *, outline=False, pad=0.0) -> None:
+def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None:
+    """A rounded bubble. Events on several calendars get a slanted end in each other colour."""
     x0, y0, x1, y1 = box
-    r = (y1 - y0) / 3
+    h = y1 - y0
+    r = h / 3
+    line = max(2, round(h / 12))
     if outline:
-        d.rounded_rectangle(box, radius=r, fill=WHITE, outline=color, width=max(2, round((y1 - y0) / 12)))
+        d.rounded_rectangle(box, radius=r, fill=WHITE, outline=color, width=line)
         ink = color
     else:
         d.rounded_rectangle(box, radius=r, fill=color)
         ink = _ink(color)
+    end = x1
+    if also:
+        tab = min(h * 1.5, (x1 - x0) / (len(also) + 2))
+        for i, (c, _o) in enumerate(reversed(also)):
+            right = x1 - i * tab
+            left = right - tab
+            # slanted left edge like a tag; the last one keeps the bubble's rounded end
+            if i == 0:
+                d.rounded_rectangle((left, y0, x1, y1), radius=r, fill=c)
+                d.rectangle((left, y0, left + r, y1), fill=c)
+            else:
+                d.rectangle((left, y0, right, y1), fill=c)
+            d.polygon([(left, y0), (left + h * 0.35, y0), (left, y1)], fill=color if not outline else WHITE)
+            if outline:
+                d.line([(left, y0 + line / 2), (left + h * 0.35, y0 + line / 2)], fill=color, width=line)
+                d.line([(left, y1 - line / 2), (left + 1, y1 - line / 2)], fill=color, width=line)
+        end = x1 - len(also) * tab
     if text:
-        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, x1 - x0 - 2 * pad), font=font, fill=ink, anchor="lm")
+        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - 2 * pad + pad / 2), font=font,
+               fill=ink, anchor="lm")
 
 
 def render(
@@ -204,8 +227,8 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
     numh = (22 if s < 1.2 else 16) * s + 4
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
 
-    def entries(day) -> list[tuple[str, tuple, bool]]:
-        return [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline)
+    def entries(day) -> list[tuple]:
+        return [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline, it.also)
                       for it in data.items.get(day, [])]
 
     holidays = [Band(day, day, name, data.holiday_color, data.holiday_outline)
@@ -248,7 +271,7 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             if li >= slots:
                 continue
             box = (x0 + a * cw + 3, ry + li * row, x0 + (b + 1) * cw - 3, ry + li * row + ph)
-            _pill(d, box, band.label, f_ev, band.color, outline=band.outline, pad=pad)
+            _pill(d, box, band.label, f_ev, band.color, outline=band.outline, pad=pad, also=band.also)
         for di, day in enumerate(week):
             if day.month != month:
                 continue
@@ -271,8 +294,8 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             total = len(items) + hidden_bands
             show = items if total <= free else items[: max(free - 1, 0)]
             yy = ry + min(used[di], slots) * row
-            for text, color, outline in show:
-                _pill(d, (cx + 3, yy, cx + cw - 3, yy + ph), text, f_ev, color, outline=outline, pad=pad)
+            for text, color, outline, also in show:
+                _pill(d, (cx + 3, yy, cx + cw - 3, yy + ph), text, f_ev, color, outline=outline, pad=pad, also=also)
                 yy += row
             more = total - len(show)
             if more and free > 0:

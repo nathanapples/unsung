@@ -52,6 +52,13 @@ def _relabel(title: str, rules: dict[str, str | None]) -> str | None:
     return title
 
 
+def _share(kept: Item | Band, other: Item | Band) -> None:
+    """Add another calendar's colour to an event shown once."""
+    look = (other.color, other.outline)
+    if look != (kept.color, kept.outline) and look not in kept.also:
+        kept.also.append(look)
+
+
 def _parse(value: str) -> dt.date | dt.datetime:
     if len(value) <= 10:
         return dt.date.fromisoformat(value)
@@ -120,7 +127,6 @@ async def async_build_data(
             data.holidays.setdefault(day, (ev.get("summary") or "Holiday").strip())
 
     shown = [c for c in calendars if c != holiday_cal]
-    seen: dict[dt.date, list[str]] = {}
     timed: list[tuple[dt.date, str, int, Item]] = []
     bands: list[Band] = []
     for index, entity_id in enumerate(shown):
@@ -158,15 +164,16 @@ async def async_build_data(
                               Item(label, color, short_time(start.time()), outline)))
 
     # All calendars together: all-day items first, then by start time. An event with exactly
-    # the same name twice on one day is shown once.
+    # the same name twice on one day is shown once, in the colours of every calendar it's on.
+    shown_items: dict[tuple[dt.date, str], Item] = {}
     for day, _when, _index, item in sorted(timed, key=lambda t: (t[0], t[1], t[2])):
         if not first <= day < end:
             continue
-        low = item.text.lower()
-        prior = seen.setdefault(day, [])
-        if low in prior:
+        key = (day, item.text.lower())
+        if key in shown_items:
+            _share(shown_items[key], item)
             continue
-        prior.append(low)
+        shown_items[key] = item
         data.items.setdefault(day, []).append(item)
 
     # Back-to-back or overlapping bands with the same label become one (two bookings, one trip).
@@ -178,10 +185,14 @@ async def async_build_data(
             prev.end = max(prev.end, band.end)
         else:
             merged.append(Band(band.start, band.end, band.label, band.color, band.outline, band.order))
-    # The same trip on two people's calendars is drawn once, in the first calendar's colour.
+    # The same trip on two people's calendars is drawn once, in both calendars' colours.
     unique: dict[tuple, Band] = {}
-    for band in merged:
-        unique.setdefault((band.label.lower(), band.start, band.end), band)
+    for band in sorted(merged, key=lambda b: b.order):
+        key = (band.label.lower(), band.start, band.end)
+        if key in unique:
+            _share(unique[key], band)
+        else:
+            unique[key] = band
     data.bands = sorted(unique.values(), key=lambda b: (b.start, b.end))
     return data, first, months
 
