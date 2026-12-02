@@ -77,7 +77,8 @@ class CalendarData:
     weather: dict[dt.date, tuple[str, float | None, float | None]] = field(default_factory=dict)
     # Single-day events may sit on a multi-day bar on days where the bar shows no title.
     overlap: bool = False
-    tasks: list[tuple[str, str]] = field(default_factory=list)  # (list name, item)
+    tasks: list[tuple[str, str]] = field(default_factory=list)  # (list name, item, due)
+    task_lists: list[str] = field(default_factory=list)  # list names, in order, even if empty
     tasks_layout: str = "bottom"  # "bottom" strip, or "panel" in place of the last month
 
 
@@ -204,10 +205,10 @@ def render(
         panel_h = (H - top - M) / (rows + 1) * 0.8
         bottom -= panel_h + gy
         _tasks(d, M, bottom + gy, W - 2 * M, panel_h, data.tasks, s, big=True)
-    elif data.tasks:
-        strip_h = _tasks(d, 0, 0, W - 2 * M, 0, data.tasks, s, measure=True)
+    elif data.tasks or data.task_lists:
+        strip_h = _tasks(d, 0, 0, W - 2 * M, 0, data.tasks, s, measure=True, names=data.task_lists)
         bottom -= strip_h + gy
-        _tasks(d, M, bottom + gy, W - 2 * M, strip_h, data.tasks, s)
+        _tasks(d, M, bottom + gy, W - 2 * M, strip_h, data.tasks, s, names=data.task_lists)
     # Busier rows of months get more of the page.
     avail = bottom - top - (rows - 1) * gy
     need = [max(_month(d, 0, 0, bw, 0, *ym[i], data, today, s, show_times, measure=True)
@@ -237,15 +238,19 @@ def _task_pill(d, box, text, font, color, outline, pad) -> None:
     d.text((tx, (y0 + y1) / 2), _fit(d, text, font, x1 - tx - pad), font=font, fill=color, anchor="lm")
 
 
-def _tasks(d, x0, y0, w, h, tasks, s, measure=False, big=False):
+def _tasks(d, x0, y0, w, h, tasks, s, measure=False, big=False, names=()):
     """A to-do box: each list in its own column, heading on top, items down the column."""
     ev = max(11.0, min(w / 7 * 0.086, 17.0))  # same size as the calendar's event text
     f_head, f_item, f_due = _font("Bold", ev * 1.15), _font("Medium", ev), _font("Bold", ev)
     line = round(ev * 1.55)
-    groups: dict[str, list[tuple[str, str]]] = {}
+    groups: dict[str, list[tuple[str, str]]] = {n: [] for n in names}
     for t in tasks:
         groups.setdefault(t[0], []).append((t[1], t[2] if len(t) > 2 else ""))
-    per_list, down = 3, 6  # each list: up to six items down a column, then the next of three columns
+    # Each list: up to six items down a column, then the next of three columns. The box is
+    # only as tall as the longest list needs, so it shrinks when there's little to do.
+    per_list = 3
+    longest = max((len(v) for v in groups.values()), default=0)
+    down = max(1, min(6, longest))
     need = (1 + down) * line + 20
     if measure:
         return need
@@ -260,6 +265,8 @@ def _tasks(d, x0, y0, w, h, tasks, s, measure=False, big=False):
         d.text((cx, y0 + 10 + line / 2), name, font=f_head, fill=BLACK, anchor="lm")
         rows_n = down
         items = items[: per_list * down]
+        if not items:
+            d.text((cx, y0 + 10 + line * 1.5), "All done", font=f_item, fill=BLACK, anchor="lm")
         # Columns only as needed, so a short list gets the full width (no cut-off names).
         sub = (colw - 12) / max(1, min(per_list, -(-len(items) // down)))
         for i, (item, due) in enumerate(items):

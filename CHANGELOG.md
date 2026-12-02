@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- To-do lists: pick up to two lists (**To-do list** and **Second to-do list**); each is headed with the list's own name. The task box shrinks to fit when the lists are short, giving the months more room. An empty list shows "All done".
+
 ## 0.13.0
 
 - **To-do lists on the calendar page:** pick any to-do lists (Google Tasks, Local to-do, Shopping list…). Open items go in a box at the bottom, one section per list, in the same size text as the events. Items with a due date also show on their day as an outlined bubble with a tick box, first on the day; overdue ones show on today and are marked "!" in the box. Completed items drop off.

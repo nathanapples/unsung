@@ -170,11 +170,12 @@ async def async_build_data(
     # To-do lists: every open item in the box at the bottom; dated ones also on their day
     # (overdue ones on today, so they don't disappear).
     task_items: list[tuple[dt.date, Item]] = []
-    todo_lists = list(dict.fromkeys(cfg.get("todo_lists") or []))
+    todo_lists = list(dict.fromkeys(cfg.get("todo_lists") or []))[:2]  # up to two lists
     if todo_lists:
         lists = await _get_tasks(hass, todo_lists)
         for entity_id in todo_lists:
-            name = calendar_name(hass, entity_id)
+            name = calendar_name(hass, entity_id)  # the list's own name, e.g. "My tasks"
+            data.task_lists.append(name)
             for it in lists.get(entity_id, []):
                 text = (it.get("summary") or "").strip()
                 if not text:

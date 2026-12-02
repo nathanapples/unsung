@@ -53,8 +53,10 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
             ): cals,
             vol.Optional(CONF_WEATHER, description={"suggested_value": current.get(CONF_WEATHER) or None}):
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
-            vol.Optional(CONF_TODO_LISTS, description={"suggested_value": current.get(CONF_TODO_LISTS, [])}):
-                selector.EntitySelector(selector.EntitySelectorConfig(domain="todo", multiple=True)),
+            vol.Optional("todo_list_1", description={"suggested_value": (current.get(CONF_TODO_LISTS) or [None])[0]}):
+                selector.EntitySelector(selector.EntitySelectorConfig(domain="todo")),
+            vol.Optional("todo_list_2", description={"suggested_value": (list(current.get(CONF_TODO_LISTS) or []) + [None, None])[1]}):
+                selector.EntitySelector(selector.EntitySelectorConfig(domain="todo")),
         }
     )
 
@@ -66,7 +68,8 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     out[CONF_HOURS] = int(out.get(CONF_HOURS) or DEFAULT_HOURS)
     out[CONF_DOT_CALENDARS] = list(out.get(CONF_DOT_CALENDARS) or [])
     out[CONF_WEATHER] = out.get(CONF_WEATHER) or ""
-    out[CONF_TODO_LISTS] = list(out.get(CONF_TODO_LISTS) or [])
+    lists = [out.pop("todo_list_1", None), out.pop("todo_list_2", None)]
+    out[CONF_TODO_LISTS] = list(dict.fromkeys(x for x in lists if x))
     return out
 
 

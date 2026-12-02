@@ -215,5 +215,6 @@ async def test_todo_lists(hass: HomeAssistant, fake_calendars) -> None:
     # Overdue on today, dated on its day, first on the day
     assert data.items[dt.date(2026, 5, 3)][0].text == "Make Pmnt to Student Loan" and data.items[dt.date(2026, 5, 3)][0].task
     assert data.items[dt.date(2026, 5, 8)][0].task
+    assert data.task_lists == ["My tasks", "Groceries"]
     assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 3),
                   portrait=True, show_times=True)

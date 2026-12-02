@@ -351,7 +351,7 @@ async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, f
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
         "calendars": ["calendar.home", "calendar.kid"], "holiday_calendar": "calendar.holidays",
         "view": "three_months", "hours": 6, "dot_calendars": ["calendar.trips"],
-        "weather": "weather.home"})
+        "weather": "weather.home", "todo_list_1": "todo.my_tasks", "todo_list_2": "todo.groceries"})
     assert result["step_id"] == "colors"
     assert [str(k) for k in result["data_schema"].schema] == [
         "Nathan", "Sage", "holiday_color", "Trips · dots"]
@@ -364,6 +364,7 @@ async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, f
     assert sub.title == "Calendar (3 months)"
     assert sub.data["colors"] == {"calendar.home": "red", "calendar.kid": "purple"}
     assert sub.data["dot_colors"] == {"calendar.trips": "green"} and "day_colors" not in sub.data
+    assert sub.data["todo_lists"] == ["todo.my_tasks", "todo.groceries"] and "todo_list_1" not in sub.data
 
     sent_before = len(panel.download_urls)
     async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=3))

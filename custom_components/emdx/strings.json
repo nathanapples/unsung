@@ -373,7 +373,8 @@
             "private_calendars": "Show as busy only",
             "dot_calendars": "Dots beside the day number",
             "weather": "Weather forecast",
-            "todo_lists": "To-do lists"
+            "todo_list_1": "To-do list",
+            "todo_list_2": "Second to-do list"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
@@ -383,7 +384,8 @@
             "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles.",
             "dot_calendars": "Optional. Days with an event in these calendars get a small dot in the calendar's colour, right of the number.",
             "weather": "Optional. The next 7 days' forecast, small, left of the day number.",
-            "todo_lists": "Optional. Open items go in a box at the bottom, each list in its own column. Items with a due date also show on their day with a tick box (overdue ones on today)."
+            "todo_list_1": "Optional. Its open items go in a box at the bottom under the list's own name. Items with a due date also show on their day with a tick box (overdue ones on today).",
+            "todo_list_2": "Optional. Shown next to the first list."
           }
         },
         "reconfigure": {
@@ -396,7 +398,8 @@
             "private_calendars": "Show as busy only",
             "dot_calendars": "Dots beside the day number",
             "weather": "Weather forecast",
-            "todo_lists": "To-do lists"
+            "todo_list_1": "To-do list",
+            "todo_list_2": "Second to-do list"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
@@ -406,7 +409,8 @@
             "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles.",
             "dot_calendars": "Optional. Days with an event in these calendars get a small dot in the calendar's colour, right of the number.",
             "weather": "Optional. The next 7 days' forecast, small, left of the day number.",
-            "todo_lists": "Optional. Open items go in a box at the bottom, each list in its own column. Items with a due date also show on their day with a tick box (overdue ones on today)."
+            "todo_list_1": "Optional. Its open items go in a box at the bottom under the list's own name. Items with a due date also show on their day with a tick box (overdue ones on today).",
+            "todo_list_2": "Optional. Shown next to the first list."
           }
         },
         "colors": {

@@ -72,7 +72,7 @@ Show your Home Assistant calendars on the panel: **Settings → Devices & servic
 5. **Show as busy only** (optional): calendars whose events show as "Sam busy" instead of their titles.
 6. **Dots beside the day number** (optional): days with an event in these calendars get a small coloured dot right of the number.
 7. **Weather forecast** (optional): the next 7 days, small, left of the day number.
-8. **To-do lists** (optional): any to-do lists in Home Assistant (Google Tasks, Local to-do, Shopping list…). Open items go in a box at the bottom, each list in its own section (six items down a column, up to three columns). Items with a due date also show on their day as an outlined bubble with a tick box; overdue ones show on today and are marked "!" in the box.
+8. **To-do list** and **Second to-do list** (optional): any to-do lists in Home Assistant (Google Tasks, Local to-do, Shopping list…). Open items go in a box at the bottom, each under the list's own name, side by side (six items down a column, up to three columns). The box is only as tall as the longest list needs. Items with a due date also show on their day as an outlined bubble with a tick box; overdue ones show on today and are marked "!" in the box.
 9. **Colours:** one per calendar and for holidays: blue, green, red, yellow, black, purple or orange, filled or outlined. Purple and orange aren't panel inks, so the panel mixes them.
 
 A page goes out right after you save. Change it with the calendar's ⚙ button on the integration page. Each calendar page gets its own device, linked under the panel, with an **Update calendar** button, a **Sent** time and a **Preview** of the page.
