@@ -70,14 +70,13 @@ Show your Home Assistant calendars on the panel: **Settings → Devices & servic
 3. **View:** this month and the next two, or the whole year. It moves on by itself.
 4. **Send a new page every:** default 6 hours. It's only sent when something changed.
 5. **Show as busy only** (optional): calendars whose events show as "Sam busy" instead of their titles.
-6. **Colour the day number** (optional): days with an event in these calendars get their number in that calendar's colour.
-7. **Dots beside the day number** (optional): days with an event in these calendars get a small coloured dot right of the number.
-8. **Weather forecast** (optional): the next 7 days, small, left of the day number.
-9. **Colours:** one per calendar and for holidays: blue, green, red, yellow, black, purple or orange, filled or outlined. Purple and orange aren't panel inks, so the panel mixes them.
+6. **Dots beside the day number** (optional): days with an event in these calendars get a small coloured dot right of the number.
+7. **Weather forecast** (optional): the next 7 days, small, left of the day number.
+8. **Colours:** one per calendar and for holidays: blue, green, red, yellow, black, purple or orange, filled or outlined. Purple and orange aren't panel inks, so the panel mixes them.
 
 A page goes out right after you save. Change it with the calendar's ⚙ button on the integration page. Each calendar page gets its own device, linked under the panel, with an **Update calendar** button, a **Sent** time and a **Preview** of the page.
 
-Titles are shown exactly as named in your calendars, one per line in a coloured bubble. Events lasting several days are bars across the days. An event on two calendars is drawn once with a slanted end in the other calendar's colour. A legend at the top shows whose colour is whose.
+Titles are shown exactly as named in your calendars, with short start times ("6p", "5:30p"), one per line in a coloured bubble. The page is drawn in the panel's six inks exactly, with no smoothed edges, so the panel shows it crisp instead of dithering it; the Preview shows the panel's real, duller colours. Events lasting several days are bars across the days. An event on two calendars is drawn once with a slanted end in the other calendar's colour. A legend at the top shows whose colour is whose.
 
 ## Entities
 

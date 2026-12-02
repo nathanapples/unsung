@@ -148,10 +148,10 @@ def test_shared_event_keeps_both_colours() -> None:
                   portrait=True, show_times=False)
 
 
-async def test_day_colours_dots_and_weather(hass: HomeAssistant, fake_calendars) -> None:
+async def test_dots_and_weather(hass: HomeAssistant, fake_calendars) -> None:
     from homeassistant.core import SupportsResponse
 
-    from custom_components.emdx.calendar_render import BLUE, GREEN, YELLOW
+    from custom_components.emdx.calendar_render import BLUE, GREEN
 
     async def forecasts(call):
         return {"weather.home": {"forecast": [
@@ -160,14 +160,29 @@ async def test_day_colours_dots_and_weather(hass: HomeAssistant, fake_calendars)
 
     hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
     cfg = {"calendars": ["calendar.home"], "view": "three_months", "start": dt.date(2026, 5, 1),
-           "day_calendars": ["calendar.kid"], "day_colors": {"calendar.kid": "yellow"},
            "dot_calendars": ["calendar.home", "calendar.kid"], "dot_colors": {"calendar.home": "green", "calendar.kid": "blue"},
            "weather": "weather.home"}
     data, _, _ = await calendar_view.async_build_data(hass, cfg, dt.date(2026, 5, 3))
-    assert data.day_colors == {dt.date(2026, 5, 4): YELLOW}
     assert data.dots[dt.date(2026, 5, 4)] == [GREEN, BLUE]
     assert data.dots[dt.date(2026, 5, 16)] == [GREEN]  # every day of a multi-day event
     assert sorted(data.weather) == [dt.date(2026, 5, 3) + dt.timedelta(days=i) for i in range(7)]
     assert data.weather[dt.date(2026, 5, 3)] == ("rainy", 63, 40)
     assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 3),
                   portrait=True, show_times=False)
+
+
+def test_page_uses_only_panel_inks() -> None:
+    """No smoothed edges or in-between colours: only the six inks (purple as a checkerboard)."""
+    import io
+
+    from custom_components.emdx.calendar_render import BLACK, BLUE, GREEN, PURPLE, RED, WHITE, YELLOW, preview
+
+    data = CalendarData(items={dt.date(2026, 5, 4): [Item("Kitchen Party", RED, "6p")]},
+                        bands=[Band(dt.date(2026, 5, 6), dt.date(2026, 5, 8), "Trip", PURPLE)],
+                        dots={dt.date(2026, 5, 5): [GREEN]}, legend=[("A", RED), ("B", PURPLE), ("C", GREEN, "dot")])
+    png = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 2),
+                 portrait=True, show_times=True)
+    colors = {c for _n, c in Image.open(io.BytesIO(png)).convert("RGB").getcolors(1 << 20)}
+    assert colors <= {BLACK, WHITE, RED, BLUE, YELLOW, GREEN}
+    assert {RED, BLUE} <= colors  # purple became red + blue
+    assert Image.open(io.BytesIO(preview(png))).size == (1440, 2560)

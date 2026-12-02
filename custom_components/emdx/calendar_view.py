@@ -128,27 +128,19 @@ async def async_build_data(
     data.holiday_color, data.holiday_outline = style(cfg.get("holiday_color"), "red_outline")
     colors = cfg.get("colors") or {}
 
-    day_cals = list(dict.fromkeys(cfg.get("day_calendars") or []))
     dot_cals = list(dict.fromkeys(cfg.get("dot_calendars") or []))
-    day_colors = cfg.get("day_colors") or {}
     dot_colors = cfg.get("dot_colors") or {}
-    wanted = list(dict.fromkeys(calendars + day_cals + dot_cals + ([holiday_cal] if holiday_cal else [])))
+    wanted = list(dict.fromkeys(calendars + dot_cals + ([holiday_cal] if holiday_cal else [])))
     events = await _get_events(hass, wanted, first, end)
 
-    # Calendars that colour the day number, and calendars that add a dot beside it.
-    for index, entity_id in enumerate(day_cals):
-        color, _ = style(day_colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
-        for ev in events.get(entity_id, []):
-            for day in _days(ev):
-                data.day_colors.setdefault(day, color)
-        data.legend.append((calendar_name(hass, entity_id), color, False))
+    # Calendars that add a dot beside the day number.
     for index, entity_id in enumerate(dot_cals):
         color, _ = style(dot_colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
         for ev in events.get(entity_id, []):
             for day in _days(ev):
                 if color not in data.dots.setdefault(day, []):
                     data.dots[day].append(color)
-        data.legend.append((calendar_name(hass, entity_id), color, False))
+        data.legend.append((calendar_name(hass, entity_id), color, "dot"))
     if cfg.get("weather"):
         data.weather = await _get_weather(hass, cfg["weather"], today)
 
@@ -229,7 +221,7 @@ async def async_build_data(
             unique[key] = band
     data.bands = sorted(unique.values(), key=lambda b: (b.start, b.end))
     # Legend: the event calendars first, then day-colour and dot calendars; only when it helps.
-    extra, data.legend = data.legend[: len(day_cals) + len(dot_cals)], data.legend[len(day_cals) + len(dot_cals):]
+    extra, data.legend = data.legend[: len(dot_cals)], data.legend[len(dot_cals):]
     data.legend += extra
     if len(data.legend) < 2:
         data.legend = []
@@ -239,7 +231,7 @@ async def async_build_data(
 async def async_render_page(hass: HomeAssistant, cfg: dict[str, Any], *, portrait: bool) -> bytes:
     today = dt_util.now().date()
     data, first, months = await async_build_data(hass, cfg, today)
-    show_times = bool(cfg.get("show_times", False))  # names only
+    show_times = bool(cfg.get("show_times", True))  # "6p Kitchen Party"
     try:
         return await hass.async_add_executor_job(
             lambda: render(data, first_month=first, months=months, today=today,

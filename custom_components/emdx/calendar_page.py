@@ -14,12 +14,11 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
+from .calendar_render import preview
 from .calendar_view import async_render_page
 from .const import (
     CONF_CALENDARS,
     CONF_COLORS,
-    CONF_DAY_CALENDARS,
-    CONF_DAY_COLORS,
     CONF_DOT_CALENDARS,
     CONF_DOT_COLORS,
     CONF_HOLIDAY_CALENDAR,
@@ -94,14 +93,14 @@ class CalendarPage:
                 "view": cfg.get(CONF_VIEW, DEFAULT_VIEW),
                 "colors": dict(cfg.get(CONF_COLORS) or {}),
                 "holiday_color": cfg.get(CONF_HOLIDAY_COLOR) or DEFAULT_HOLIDAY_COLOR,
-                "day_calendars": list(cfg.get(CONF_DAY_CALENDARS) or []),
-                "day_colors": dict(cfg.get(CONF_DAY_COLORS) or {}),
                 "dot_calendars": list(cfg.get(CONF_DOT_CALENDARS) or []),
                 "dot_colors": dict(cfg.get(CONF_DOT_COLORS) or {}),
                 "weather": cfg.get(CONF_WEATHER) or None,
             }
             png = await async_render_page(self.hass, page_cfg, portrait=bool(self.coord.data.portrait))
-            self.png, self.drawn = png, dt_util.utcnow()
+            self.drawn = dt_util.utcnow()
+            # The preview shows the panel's real (duller) ink colours.
+            self.png = await self.hass.async_add_executor_job(preview, png)
             digest = hashlib.sha256(png).hexdigest()
             if force or digest != self._sent_digest:
                 await self.coord.async_push_png(png, force=force, wait=0)

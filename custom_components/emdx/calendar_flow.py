@@ -14,8 +14,6 @@ from .calendar_view import VIEWS, calendar_name
 from .const import (
     CONF_CALENDARS,
     CONF_COLORS,
-    CONF_DAY_CALENDARS,
-    CONF_DAY_COLORS,
     CONF_DOT_CALENDARS,
     CONF_DOT_COLORS,
     CONF_HOLIDAY_CALENDAR,
@@ -50,9 +48,6 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
                 CONF_PRIVATE_CALENDARS, description={"suggested_value": current.get(CONF_PRIVATE_CALENDARS, [])}
             ): cals,
             vol.Optional(
-                CONF_DAY_CALENDARS, description={"suggested_value": current.get(CONF_DAY_CALENDARS, [])}
-            ): cals,
-            vol.Optional(
                 CONF_DOT_CALENDARS, description={"suggested_value": current.get(CONF_DOT_CALENDARS, [])}
             ): cals,
             vol.Optional(CONF_WEATHER, description={"suggested_value": current.get(CONF_WEATHER) or None}):
@@ -66,7 +61,6 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     out[CONF_HOLIDAY_CALENDAR] = out.get(CONF_HOLIDAY_CALENDAR) or ""
     out[CONF_PRIVATE_CALENDARS] = [c for c in out.get(CONF_PRIVATE_CALENDARS) or [] if c in out[CONF_CALENDARS]]
     out[CONF_HOURS] = int(out.get(CONF_HOURS) or DEFAULT_HOURS)
-    out[CONF_DAY_CALENDARS] = list(out.get(CONF_DAY_CALENDARS) or [])
     out[CONF_DOT_CALENDARS] = list(out.get(CONF_DOT_CALENDARS) or [])
     out[CONF_WEATHER] = out.get(CONF_WEATHER) or ""
     return out
@@ -86,14 +80,13 @@ def _colors_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
         fields[vol.Required(calendar_name(hass, cal), default=default)] = pick
     if current.get(CONF_HOLIDAY_CALENDAR):
         fields[vol.Required(CONF_HOLIDAY_COLOR, default=current.get(CONF_HOLIDAY_COLOR, DEFAULT_HOLIDAY_COLOR))] = pick
-    # Day-number colour and dot calendars: plain colours (no outline).
+    # Dot calendars: plain colours (no outline).
     plain = selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=list(COLORS), translation_key="calendar_color", mode=selector.SelectSelectorMode.DROPDOWN
         )
     )
-    for key, colors_key, suffix in ((CONF_DAY_CALENDARS, CONF_DAY_COLORS, DAY_SUFFIX),
-                                    (CONF_DOT_CALENDARS, CONF_DOT_COLORS, DOT_SUFFIX)):
+    for key, colors_key, suffix in ((CONF_DOT_CALENDARS, CONF_DOT_COLORS, DOT_SUFFIX),):
         saved_extra = current.get(colors_key) or {}
         for i, cal in enumerate(current.get(key) or []):
             default = saved_extra.get(cal) or DEFAULT_STYLES[i % len(DEFAULT_STYLES)]
@@ -101,18 +94,15 @@ def _colors_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
     return vol.Schema(fields)
 
 
-DAY_SUFFIX = " · day colour"
 DOT_SUFFIX = " · dots"
 
 
 def _read_colors(hass: HomeAssistant, current: dict[str, Any], user_input: dict[str, Any]) -> dict[str, Any]:
     by_name = {calendar_name(hass, c): c for c in current[CONF_CALENDARS]}
-    days = {f"{calendar_name(hass, c)}{DAY_SUFFIX}": c for c in current.get(CONF_DAY_CALENDARS) or []}
     dots = {f"{calendar_name(hass, c)}{DOT_SUFFIX}": c for c in current.get(CONF_DOT_CALENDARS) or []}
     return {
         **current,
         CONF_COLORS: {by_name[k]: v for k, v in user_input.items() if k in by_name},
-        CONF_DAY_COLORS: {days[k]: v for k, v in user_input.items() if k in days},
         CONF_DOT_COLORS: {dots[k]: v for k, v in user_input.items() if k in dots},
         CONF_HOLIDAY_COLOR: user_input.get(CONF_HOLIDAY_COLOR, current.get(CONF_HOLIDAY_COLOR, DEFAULT_HOLIDAY_COLOR)),
     }

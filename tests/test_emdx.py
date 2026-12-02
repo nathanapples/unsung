@@ -350,21 +350,20 @@ async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, f
     hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
         "calendars": ["calendar.home", "calendar.kid"], "holiday_calendar": "calendar.holidays",
-        "view": "three_months", "hours": 6, "day_calendars": ["calendar.kid"], "dot_calendars": ["calendar.trips"],
+        "view": "three_months", "hours": 6, "dot_calendars": ["calendar.trips"],
         "weather": "weather.home"})
     assert result["step_id"] == "colors"
     assert [str(k) for k in result["data_schema"].schema] == [
-        "Nathan", "Sage", "holiday_color", "Sage · day colour", "Trips · dots"]
+        "Nathan", "Sage", "holiday_color", "Trips · dots"]
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
-        "Nathan": "red", "Sage": "purple", "holiday_color": "blue", "Sage · day colour": "yellow",
-        "Trips · dots": "green"})
+        "Nathan": "red", "Sage": "purple", "holiday_color": "blue", "Trips · dots": "green"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     entry = hass.config_entries.async_get_entry(entry.entry_id)
     (sub,) = entry.subentries.values()
     assert sub.title == "Calendar (3 months)"
     assert sub.data["colors"] == {"calendar.home": "red", "calendar.kid": "purple"}
-    assert sub.data["day_colors"] == {"calendar.kid": "yellow"} and sub.data["dot_colors"] == {"calendar.trips": "green"}
+    assert sub.data["dot_colors"] == {"calendar.trips": "green"} and "day_colors" not in sub.data
 
     sent_before = len(panel.download_urls)
     async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=3))

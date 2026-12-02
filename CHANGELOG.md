@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- **Crisper on the panel:** the calendar is drawn in the panel's six inks exactly, with sharp (unsmoothed) text and whole-pixel lines, so the panel no longer dithers it into speckles. Purple and orange are a fine checkerboard of two inks. The Preview now shows the panel's real, duller colours, so it matches what you see.
+- Day numbers are smaller, in a row the height of a bubble, so more events fit. Quiet weeks shrink more, and multi-day bars share a row with holidays when they don't overlap, so fewer "+2 more".
+- Start times are back ("6p", "5:30p").
+- Removed the "Colour the day number" option (dots are better). Dot calendars show as a dot in the legend.
+
 ## 0.11.0
 
 - Calendar page: day numbers are black (no more red weekends or holidays), each month has a full outside border, and week lines are the same thickness as day lines.
