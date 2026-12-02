@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4
+
+- Back to the slanted end for shared events, now cut from the same bubble shape so it lines up exactly (no bump where the colours meet).
+
 ## 0.8.3
 
 - Shared events now show a small dot in each other calendar's colour instead of a slanted end.

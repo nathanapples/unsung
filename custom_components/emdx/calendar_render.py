@@ -7,7 +7,7 @@ import io
 import os
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from .const import PANEL_LONG, PANEL_SHORT
 
@@ -95,30 +95,35 @@ def _ink(color: tuple) -> tuple:
 
 
 def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None:
-    """A rounded bubble. Events on several calendars get a dot in each other calendar's colour."""
-    x0, y0, x1, y1 = box
+    """A rounded bubble. Events on several calendars end in a slanted band of each other
+    calendar's colour, cut from the same bubble shape so the edges line up exactly."""
+    x0, y0, x1, y1 = (round(v) for v in box)
     h = y1 - y0
-    r = h / 3
+    r = h // 3
     line = max(2, round(h / 12))
     if outline:
-        d.rounded_rectangle(box, radius=r, fill=WHITE, outline=color, width=line)
+        d.rounded_rectangle((x0, y0, x1, y1), radius=r, fill=WHITE, outline=color, width=line)
         ink = color
     else:
-        d.rounded_rectangle(box, radius=r, fill=color)
+        d.rounded_rectangle((x0, y0, x1, y1), radius=r, fill=color)
         ink = _ink(color)
     end = x1
-    # Each other calendar it's on: a round dot of that colour at the right end.
-    rad = h * 0.3
-    for i, (c, o) in enumerate(reversed(list(also))):
-        cx, cy = x1 - h * 0.5 - i * h * 0.75, (y0 + y1) / 2
-        ring = rad + max(2, h / 10)
-        d.ellipse((cx - ring, cy - ring, cx + ring, cy + ring), fill=WHITE)
-        d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=WHITE if o else c, outline=c,
-                  width=max(2, round(h / 10)) if o else 0)
-        end = cx - ring - 2
+    if also:
+        tab = round(min(h * 1.5, (x1 - x0) / (len(also) + 2)))
+        slant = round(h * 0.35)
+        w, hh = x1 - x0 + 1, h + 1
+        shape = Image.new("L", (w, hh), 0)
+        ImageDraw.Draw(shape).rounded_rectangle((0, 0, w - 1, hh - 1), radius=r, fill=255)
+        for i, (c, _o) in enumerate(also):
+            left = w - 1 - (len(also) - i) * tab  # leftmost colour first
+            cut = Image.new("L", (w, hh), 0)
+            ImageDraw.Draw(cut).polygon([(left + slant, 0), (w, 0), (w, hh), (left, hh)], fill=255)
+            mask = ImageChops.multiply(shape, cut)
+            d._image.paste(c, (x0, y0, x0 + w, y0 + hh), mask)
+        end = x1 - len(also) * tab
     if text:
-        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - pad - (0 if end < x1 else pad)), font=font,
-               fill=ink, anchor="lm")
+        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - pad - (0 if end < x1 else pad)),
+               font=font, fill=ink, anchor="lm")
 
 
 def render(
