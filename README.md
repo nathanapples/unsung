@@ -78,7 +78,7 @@ Configure → Calendar page**.
   someone else's calendar, add their account to Home Assistant's Google Calendar integration,
   or share their calendar with yours in Google, then pick it here. The first calendar is written
   in black, the others in blue, green and red, with a small legend.
-- **Private calendars:** events show only as "<name> busy", without titles.
+- **Private calendars:** events show only as "Sam busy" (the calendar's name), without titles.
 - **Private words:** titles containing these words show as "Appt" (doctor, dentist, therapy… editable).
 - **Holiday calendar:** public holidays in red.
 - **View:** a whole year, or this month and the next two (bigger, with times). It moves on to the
