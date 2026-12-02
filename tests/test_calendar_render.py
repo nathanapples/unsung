@@ -171,8 +171,8 @@ async def test_dots_and_weather(hass: HomeAssistant, fake_calendars) -> None:
                   portrait=True, show_times=False)
 
 
-def test_page_uses_only_panel_inks() -> None:
-    """No smoothed edges or in-between colours: only the six inks (purple as a checkerboard)."""
+def test_page_fills_use_panel_inks() -> None:
+    """Fills are exact inks; purple becomes a red/blue checkerboard."""
     import io
 
     from custom_components.emdx.calendar_render import BLACK, BLUE, GREEN, PURPLE, RED, WHITE, YELLOW, preview
@@ -182,7 +182,7 @@ def test_page_uses_only_panel_inks() -> None:
                         dots={dt.date(2026, 5, 5): [GREEN]}, legend=[("A", RED), ("B", PURPLE), ("C", GREEN, "dot")])
     png = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 2),
                  portrait=True, show_times=True)
-    colors = {c for _n, c in Image.open(io.BytesIO(png)).convert("RGB").getcolors(1 << 20)}
-    assert colors <= {BLACK, WHITE, RED, BLUE, YELLOW, GREEN}
-    assert {RED, BLUE} <= colors  # purple became red + blue
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    colors = {c for _n, c in img.getcolors(1 << 20)}
+    assert {BLACK, WHITE, RED, BLUE, GREEN} <= colors and PURPLE not in colors  # purple became red + blue
     assert Image.open(io.BytesIO(preview(png))).size == (1440, 2560)

@@ -12,8 +12,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 from .const import PANEL_LONG, PANEL_SHORT
 
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
-# Drawn in the panel's six inks exactly, with no smoothed edges: any in-between colour makes
-# the panel dither it into speckles, which is what made lines and text look fuzzy.
+# Lines and fills use the panel's inks exactly so they come out solid; text is drawn
+# normally (smooth edges), which reads best on the panel.
 RED, BLUE, GREEN = (255, 0, 0), (0, 0, 255), (0, 255, 0)
 # A warmer, golden yellow than the panel's own (which looks harsh); the panel mixes it.
 YELLOW = (245, 200, 0)
@@ -22,7 +22,7 @@ PURPLE, ORANGE = (128, 0, 128), (255, 128, 0)
 _MIXES = {PURPLE: (RED, BLUE), ORANGE: (RED, YELLOW)}
 # What each ink actually looks like on the panel, for the preview in Home Assistant.
 LOOKS = {BLACK: (25, 25, 30), WHITE: (238, 236, 228), RED: (190, 40, 35), BLUE: (30, 70, 150),
-         YELLOW: (225, 185, 30), GREEN: (40, 120, 70)}
+         YELLOW: YELLOW, GREEN: (40, 120, 70)}
 # Styles a calendar (or the holidays) can be drawn in: colour, and filled or outlined bubble.
 COLORS = {"blue": BLUE, "green": GREEN, "red": RED, "yellow": YELLOW, "black": BLACK,
           "purple": PURPLE, "orange": ORANGE}
@@ -152,7 +152,7 @@ def render(
     else:
         cols, rows = (1, 3) if portrait else (3, 1)
     im = Image.new("RGB", (W, H), WHITE)
-    d = _SolidDraw(im)
+    d = ImageDraw.Draw(im)
 
     M, gx, gy = 28, 28, 14 if months == 12 else 24
     bw = (W - 2 * M - (cols - 1) * gx) / cols
@@ -254,40 +254,6 @@ def _icon(d, cx: float, cy: float, size: float, condition: str) -> None:
             d.line([cx - r, cy + r * k, cx + r * (0.6 if k else 1), cy + r * k], fill=BLACK, width=lw)
     else:  # cloudy and anything unknown
         cloud(cx, cy, r)
-
-
-class _SolidDraw(ImageDraw.ImageDraw):
-    """Text in solid ink: drawn smooth at 4x size, shrunk, then cut at half coverage.
-
-    The panel can't show the soft grey edges of normal text (it dithers them into specks),
-    and plain 1-bit text looks blocky. This keeps the letters' true shapes in solid colour.
-    """
-
-    SCALE = 4
-
-    def text(self, xy, text, fill=None, font=None, anchor=None, **kwargs):  # noqa: D102
-        if not text:
-            return
-        big = _font_like(font, self.SCALE)
-        left, top, right, bottom = ImageDraw.Draw(Image.new("L", (1, 1))).textbbox(
-            (0, 0), text, font=big, anchor=anchor
-        )
-        w, h = right - left + 2 * self.SCALE, bottom - top + 2 * self.SCALE
-        mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).text((self.SCALE - left, self.SCALE - top), text, font=big, fill=255, anchor=anchor)
-        small = mask.resize((max(1, w // self.SCALE), max(1, h // self.SCALE)), Image.Resampling.BOX)
-        solid = small.point(lambda v: 255 if v >= 112 else 0)
-        x = round(xy[0] + (left - self.SCALE) / self.SCALE)
-        y = round(xy[1] + (top - self.SCALE) / self.SCALE)
-        self._image.paste(fill, (x, y, x + solid.width, y + solid.height), solid)
-
-
-def _font_like(font, scale: int):
-    """The same font at `scale` times the size."""
-    for (weight, size), f in list(_font_cache.items()):
-        if f is font:
-            return _font(weight, size * scale)
-    return font
 
 
 def _mix(im: Image.Image) -> Image.Image:

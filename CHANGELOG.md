@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- Text is drawn the normal, smooth way again (the solid-ink text looked blocky on the panel).
+- The preview shows yellow the same as before.
+
 ## 0.12.1
 
 - Letters and numbers have their true shapes again (no more blocky, goofy glyphs): text is drawn smooth at 4x size, then cut to solid ink, so it stays crisp on the panel.
