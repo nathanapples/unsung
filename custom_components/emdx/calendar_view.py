@@ -1,14 +1,13 @@
 """Calendar pages: read Home Assistant calendar events and draw a year or three-month page.
 
 Used by the panel's built-in calendar page (set up in the panel's options) and by the
-emdx.show_calendar action. Nothing here is specific to one person's calendar: titles are
-cleaned up generically, and privacy comes from per-calendar and per-word settings.
+emdx.show_calendar action. Event titles are shown exactly as named in the calendar; the only
+privacy setting is per calendar (private calendars show "<first name> busy").
 """
 from __future__ import annotations
 
 import datetime as dt
 import logging
-import re
 from typing import Any
 
 import voluptuous as vol
@@ -20,12 +19,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from .calendar_render import CAL_COLORS, Band, CalendarData, Item, render, short_time
-from .const import DEFAULT_PRIVATE_WORDS
 
 _LOGGER = logging.getLogger(__name__)
 
 VIEWS = ["year", "three_months"]
-PRIVATE_WORD_LABEL = "Appt"
 
 SHOW_CALENDAR_SCHEMA = vol.Schema(
     {
@@ -36,7 +33,6 @@ SHOW_CALENDAR_SCHEMA = vol.Schema(
         vol.Optional("start"): cv.date,
         vol.Optional("holiday_calendar"): cv.entity_id,
         vol.Optional("include_observances", default=False): cv.boolean,
-        vol.Optional("private_words", default=DEFAULT_PRIVATE_WORDS): cv.string,
         vol.Optional("labels", default={}): vol.Schema({cv.string: vol.Any(None, cv.string)}),
         vol.Optional("multi_day_as_bands", default=True): cv.boolean,
         vol.Optional("show_times"): cv.boolean,
@@ -44,43 +40,6 @@ SHOW_CALENDAR_SCHEMA = vol.Schema(
         vol.Optional("wait", default=30): vol.All(vol.Coerce(int), vol.Range(0, 900)),
     }
 )
-
-# ------------------------------------------------------------------ titles
-_PREFIXES = re.compile(
-    r"^(stay at|reservation at|reservation for|booking at|appointment at|appointment with|appt with|"
-    r"appt at|meeting with|event:)\s+",
-    re.IGNORECASE,
-)
-_FLIGHT_NO = re.compile(r"\s*\((?:[A-Z0-9]{2}\s?\d{1,4})\)\s*$")  # "(AS 2224)"
-_SPACES = re.compile(r"\s+")
-
-
-def clean_title(title: str) -> str:
-    """Generic tidy-up that works for anyone's calendar."""
-    t = _SPACES.sub(" ", title or "").strip()
-    t = _FLIGHT_NO.sub("", t)
-    t = _PREFIXES.sub("", t)
-    t = t.strip(" -–—:·")
-    return t[:1].upper() + t[1:] if t else ""
-
-
-def parse_words(words: str | list[str] | None) -> list[str]:
-    if not words:
-        return []
-    if isinstance(words, str):
-        words = words.split(",")
-    return [w.strip().lower() for w in words if w and w.strip()]
-
-
-def _has_word(title: str, words: list[str]) -> bool:
-    low = f" {title.lower()} "
-    for w in words:
-        # whole words only; "dr." also matches "Dr Smith"
-        pattern = r"(?<![a-z])" + re.escape(w.rstrip(".")) + r"(?![a-z])"
-        if re.search(pattern, low):
-            return True
-    return False
-
 
 def _relabel(title: str, rules: dict[str, str | None]) -> str | None:
     """Optional explicit rules: first match wins, empty label hides."""
@@ -139,7 +98,6 @@ async def async_build_data(
 ) -> tuple[CalendarData, dt.date, int]:
     first, end, months = window(cfg.get("view", "year"), cfg.get("start"), today)
     rules = cfg.get("labels") or {}
-    words = parse_words(cfg.get("private_words", DEFAULT_PRIVATE_WORDS))
     private = set(cfg.get("private_calendars") or [])
     calendars = list(dict.fromkeys(cfg["calendars"]))
     holiday_cal = cfg.get("holiday_calendar")
@@ -155,7 +113,7 @@ async def async_build_data(
                 continue
             start = _parse(ev["start"])
             day = start.date() if isinstance(start, dt.datetime) else start
-            data.holidays.setdefault(day, clean_title(ev.get("summary") or "Holiday"))
+            data.holidays.setdefault(day, (ev.get("summary") or "Holiday").strip())
 
     shown = [c for c in calendars if c != holiday_cal]
     seen: dict[dt.date, list[str]] = {}
@@ -170,10 +128,8 @@ async def async_build_data(
             title = ev.get("summary") or ""
             if entity_id in private:
                 label: str | None = f"{name.split()[0]} busy"
-            elif _has_word(title, words):
-                label = PRIVATE_WORD_LABEL
             else:
-                label = _relabel(clean_title(title), rules)
+                label = _relabel(title.strip(), rules)
             if not label:
                 continue
             start, stop = _parse(ev["start"]), _parse(ev["end"])
@@ -187,17 +143,24 @@ async def async_build_data(
                     timed.append((day, "", index, Item(label, color)))
                     day += dt.timedelta(days=1)
             else:
+                # A timed event that runs into later days (a weekend away) is a band too.
+                last = stop.date() if isinstance(stop, dt.datetime) else start.date()
+                if isinstance(stop, dt.datetime) and stop.time() == dt.time(0, 0):
+                    last -= dt.timedelta(days=1)
+                if cfg.get("multi_day_as_bands", True) and last > start.date():
+                    bands.append(Band(start.date(), last, label))
+                    continue
                 timed.append((start.date(), start.strftime("%H:%M"), index,
                               Item(label, color, short_time(start.time()))))
 
-    # All calendars together: all-day items first, then by start time; drop near-duplicates
-    # (the same event added twice, or "Massage" next to "Massage appointment").
+    # All calendars together: all-day items first, then by start time. An event with exactly
+    # the same name twice on one day is shown once.
     for day, _when, _index, item in sorted(timed, key=lambda t: (t[0], t[1], t[2])):
         if not first <= day < end:
             continue
         low = item.text.lower()
         prior = seen.setdefault(day, [])
-        if any(low == p or (len(p) > 3 and (p in low or low in p)) for p in prior):
+        if low in prior:
             continue
         prior.append(low)
         data.items.setdefault(day, []).append(item)

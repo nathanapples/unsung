@@ -79,16 +79,16 @@ Configure → Calendar page**.
   or share their calendar with yours in Google, then pick it here. The first calendar is written
   in black, the others in blue, green and red, with a small legend.
 - **Private calendars:** events show only as "Sam busy" (the calendar's name), without titles.
-- **Private words:** titles containing these words show as "Appt" (doctor, dentist, therapy… editable).
 - **Holiday calendar:** public holidays in red.
 - **View:** a whole year, or this month and the next two (bigger, with times). It moves on to the
   new year or month by itself.
 - **Update every:** default 6 hours. An unchanged page doesn't make the panel redraw.
   The **Update calendar** button redraws it now.
 
-Titles are tidied up automatically ("Reservation at Bistro" → "Bistro", flight numbers dropped,
-duplicates merged), and all-day events lasting several days are drawn as green bands, with
-back-to-back bookings of the same name merged into one.
+Titles are shown exactly as you named them in your calendar; long names wrap onto extra lines,
+and busy weeks get more room than quiet ones. Events lasting several days (all-day or timed,
+like a weekend away) are drawn as green bands, with back-to-back bookings of the same name
+merged into one.
 
 The same page can be drawn on demand with the action `emdx.show_calendar`, which takes the same
 settings plus optional `labels` rules (text to look for → label; an empty label hides the event).

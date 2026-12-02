@@ -40,10 +40,4 @@ CONF_PRIVATE_CALENDARS = "private_calendars"
 CONF_HOLIDAY_CALENDAR = "holiday_calendar"
 CONF_VIEW = "view"
 CONF_CAL_HOURS = "calendar_hours"
-CONF_PRIVATE_WORDS = "private_words"
 DEFAULT_CAL_HOURS = 6
-# Titles containing these words show as "Appt" (editable in the panel's options).
-DEFAULT_PRIVATE_WORDS = (
-    "doctor, dr., doc, dentist, orthodontist, dermatology, therapy, therapist, counseling, clinic, "
-    "hospital, medical, surgery, checkup, physical, eye exam, appointment, appt, vet"
-)

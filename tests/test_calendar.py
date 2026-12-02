@@ -130,17 +130,19 @@ async def test_same_label_bands_merge(hass: HomeAssistant, fake_calendars) -> No
     assert [(b.start, b.end, b.label) for b in data.bands] == [(dt.date(2026, 6, 1), dt.date(2026, 6, 5), "Camping")]
 
 
-def test_clean_title_and_private_words() -> None:
-    assert calendar_view.clean_title("Reservation at One Legged Magpie") == "One Legged Magpie"
-    assert calendar_view.clean_title("Flight to Spokane (AS 2224)") == "Flight to Spokane"
-    assert calendar_view.clean_title("Stay at Big Sky Resort") == "Big Sky Resort"
-    assert calendar_view.clean_title("  art   walk ") == "Art walk"
-    words = calendar_view.parse_words("doctor, dr., dentist, vet")
-    assert calendar_view._has_word("Dr Breetz for Sage", words)
-    assert calendar_view._has_word("Dentist cleaning", words)
-    assert calendar_view._has_word("Ramona to the vet", words)
-    assert not calendar_view._has_word("Drawing class", words)
-    assert not calendar_view._has_word("Veterans Day parade", words)
+async def test_titles_shown_as_named(hass: HomeAssistant, fake_calendars) -> None:
+    EVENTS["calendar.raw"] = [
+        {"start": "2026-07-01T18:00:00-06:00", "end": "2026-07-01T19:00:00-06:00", "summary": "Reservation at One Legged Magpie"},
+        {"start": "2026-07-02T08:00:00-06:00", "end": "2026-07-02T09:00:00-06:00", "summary": "Dr Breetz"},
+        {"start": "2026-07-03T08:00:00-06:00", "end": "2026-07-03T09:00:00-06:00", "summary": "Massage"},
+        {"start": "2026-07-03T09:00:00-06:00", "end": "2026-07-03T10:00:00-06:00", "summary": "Massage appointment"},
+    ]
+    call = calendar_view.SHOW_CALENDAR_SCHEMA({
+        "device_id": "x", "calendars": ["calendar.raw"], "view": "three_months", "start": "2026-07-01"})
+    data, _, _ = await calendar_view.async_build_data(hass, call, dt.date(2026, 7, 1))
+    assert data.items[dt.date(2026, 7, 1)][0].text == "Reservation at One Legged Magpie"
+    assert data.items[dt.date(2026, 7, 2)][0].text == "Dr Breetz"
+    assert [i.text for i in data.items[dt.date(2026, 7, 3)]] == ["Massage", "Massage appointment"]
 
 
 async def test_private_calendar_and_legend(hass: HomeAssistant, fake_calendars) -> None:
@@ -153,7 +155,7 @@ async def test_private_calendar_and_legend(hass: HomeAssistant, fake_calendars) 
     data, _, _ = await calendar_view.async_build_data(hass, call, dt.date(2026, 5, 1))
     texts = [i.text for i in data.items[dt.date(2026, 5, 4)]]
     assert "Patience busy" in texts and "Soccer" not in texts
-    assert data.items[dt.date(2026, 5, 5)][0].text == "Appt"  # "Dr Smith" via default private words
+    assert data.items[dt.date(2026, 5, 5)][0].text == "Dr Smith"  # shown as named
     assert [n for n, _c in data.legend] == ["Nathan", "Patience Personal"]
 
 

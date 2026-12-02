@@ -89,10 +89,6 @@ show_calendar:
         entity:
           domain: calendar
           multiple: true
-    private_words:
-      example: "doctor, dentist, therapy"
-      selector:
-        text:
     view:
       default: year
       selector:

@@ -62,6 +62,26 @@ def _fit(d: ImageDraw.ImageDraw, text: str, font, width: float) -> str:
     return text.rstrip() + "…"
 
 
+def _wrap(d: ImageDraw.ImageDraw, text: str, font, width: float, max_lines: int) -> list[str]:
+    """Break text into at most max_lines lines; the last one gets an ellipsis if needed."""
+    words, lines, cur = text.split(), [], ""
+    for i, w in enumerate(words):
+        trial = f"{cur} {w}".strip()
+        if d.textlength(trial, font=font) <= width or not cur:
+            cur = trial
+            continue
+        lines.append(cur)
+        cur = w
+        if len(lines) == max_lines - 1:
+            cur = " ".join(words[i:])
+            break
+    if cur:
+        lines.append(cur)
+    lines = lines[:max_lines]
+    lines = [ln if d.textlength(ln, font=font) <= width else _fit(d, ln, font, width) for ln in lines]
+    return lines or [""]
+
+
 def short_time(t: dt.time) -> str:
     h = t.hour % 12 or 12
     suffix = "a" if t.hour < 12 else "p"
@@ -134,9 +154,34 @@ def _month(d, x0, y0, bw, bh, year, month, data, band_days, today, s, show_times
         d.text((x0 + i * cw + 4, y0 + 34 * s), wd, font=f_wd, fill=RED if i in (0, 6) else BLACK)
     gtop = y0 + 54 * s
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
-    rh = (y0 + bh - gtop) / len(weeks)
+    # Size each week by what it holds, so busy weeks get room and empty ones shrink.
+    width = cw - 7 * s
+    top = 23 * s + 4
+
+    def day_lines(day) -> int:
+        if day.month != month:
+            return 0
+        texts = ([data.holidays[day]] if day in data.holidays else []) + [
+            (f"{it.time} " if show_times and it.time else "") + it.text for it in data.items.get(day, [])
+        ]
+        n = sum(len(_wrap(d, t, f_ev, width, 3)) for t in texts)
+        return n + (1 if day in band_days else 0)
+
+    needs = [max(day_lines(day) for day in week) for week in weeks]
+    avail = y0 + bh - gtop
+    base = [top + max(n, 1) * line + 4 for n in needs]
+    if sum(base) <= avail:
+        spare = (avail - sum(base)) / len(weeks)
+        heights = [b + spare for b in base]
+    else:
+        floor = top + line + 4  # every week keeps at least one line
+        flex = [max(b - floor, 0) for b in base]
+        room = max(avail - floor * len(weeks), 0)
+        scale = room / sum(flex) if sum(flex) else 0
+        heights = [floor + f * scale for f in flex]
+    starts = [gtop + sum(heights[:i]) for i in range(len(weeks))]
     for wi, week in enumerate(weeks):
-        cy = gtop + wi * rh
+        cy, rh = starts[wi], heights[wi]
         d.rectangle([x0, cy, x0 + bw, cy + max(2, 2 * s)], fill=BLACK)
         band_y = cy + 23 * s
         # multi-day bands: one pill per run of days in this week (and month)
@@ -178,23 +223,38 @@ def _month(d, x0, y0, bw, bh, year, month, data, band_days, today, s, show_times
             while yy + line <= cy + rh - 1:
                 below.append(yy)
                 yy += line
-            beside_free = True
+            # First item beside the day number if it fits there whole.
             if below and d.textlength(lines[0][0], font=f_ev) <= beside_w:
                 d.text((cx + numw, cy + 5 * s), lines[0][0], font=f_ev, fill=lines[0][1])
                 lines = lines[1:]
-                beside_free = False
-            for i, yy in enumerate(below):
-                if not lines:
-                    break
-                if i == len(below) - 1 and len(lines) > 1:
-                    d.text((cx + 4 * s, yy), f"+{len(lines)} more", font=f_evb, fill=BLUE)
-                    lines = []
-                    break
-                text, color = lines.pop(0)
-                d.text((cx + 4 * s, yy), _fit(d, text, f_ev, cw - 7 * s), font=f_ev, fill=color)
-            if lines and beside_free:
+            elif not below:
+                # No room under a band: one item beside the number, or a count.
                 if len(lines) == 1 and d.textlength(lines[0][0], font=f_ev) <= beside_w:
                     d.text((cx + numw, cy + 5 * s), lines[0][0], font=f_ev, fill=lines[0][1])
                 else:
                     d.text((cx + numw, cy + 5 * s), f"+{len(lines)}", font=f_evb, fill=BLUE)
+                continue
+            if not lines:
+                continue
+            width = cw - 7 * s
+            slots = len(below)
+            if len(lines) > slots:  # keep the last slot for "+N more"
+                shown, extra = lines[: max(slots - 1, 0)], len(lines) - max(slots - 1, 0)
+            else:
+                shown, extra = lines, 0
+            # Give spare lines to long names so they wrap instead of being cut off.
+            free = slots - len(shown) - (1 if extra else 0)
+            alloc = [1] * len(shown)
+            needs = [len(_wrap(d, t, f_ev, width, 3)) for t, _c in shown]
+            for i in range(len(shown)):
+                while free > 0 and alloc[i] < needs[i]:
+                    alloc[i] += 1
+                    free -= 1
+            row = 0
+            for (text, color), n in zip(shown, alloc):
+                for part in _wrap(d, text, f_ev, width, n):
+                    d.text((cx + 4 * s, below[row]), part, font=f_ev, fill=color)
+                    row += 1
+            if extra:
+                d.text((cx + 4 * s, below[row]), f"+{extra} more", font=f_evb, fill=BLUE)
     d.rectangle([x0, y0 + bh, x0 + bw, y0 + bh + max(2, 2 * s)], fill=BLACK)

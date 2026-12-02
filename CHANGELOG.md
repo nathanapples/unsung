@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Titles are shown exactly as named in your calendar. The automatic tidying and the private words setting are gone, so you control the names.
+- Long names wrap onto extra lines instead of being cut off, and busy weeks get more room than quiet ones.
+- Timed events that run over several days (a weekend away) are drawn as bands too.
+
 ## 0.5.0
 
 - **Calendar page in the panel's settings** (Configure → Calendar page): pick calendars, private calendars, a holiday calendar, the view and how often to update. No automation needed, and it rolls over to the new year or month by itself.

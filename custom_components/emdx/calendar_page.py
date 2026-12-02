@@ -17,10 +17,8 @@ from .const import (
     CONF_CALENDARS,
     CONF_HOLIDAY_CALENDAR,
     CONF_PRIVATE_CALENDARS,
-    CONF_PRIVATE_WORDS,
     CONF_VIEW,
     DEFAULT_CAL_HOURS,
-    DEFAULT_PRIVATE_WORDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,7 +33,6 @@ def page_config(options: dict[str, Any]) -> dict[str, Any] | None:
         "private_calendars": list(options.get(CONF_PRIVATE_CALENDARS) or []),
         "holiday_calendar": options.get(CONF_HOLIDAY_CALENDAR) or None,
         "view": options.get(CONF_VIEW, "year"),
-        "private_words": options.get(CONF_PRIVATE_WORDS, DEFAULT_PRIVATE_WORDS),
     }
 
 

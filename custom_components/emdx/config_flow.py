@@ -24,10 +24,9 @@ from .const import (
     CONF_CALENDARS,
     CONF_HOLIDAY_CALENDAR,
     CONF_PRIVATE_CALENDARS,
-    CONF_PRIVATE_WORDS,
     CONF_VIEW,
     DEFAULT_CAL_HOURS,
-    DEFAULT_PRIVATE_WORDS,
+
     CONF_BASE_URL,
     CONF_MAC,
     CONF_PIN,
@@ -471,9 +470,6 @@ class EMDXOptionsFlow(OptionsFlow):
                     vol.Required(CONF_CAL_HOURS, default=current.get(CONF_CAL_HOURS, DEFAULT_CAL_HOURS)):
                         selector.NumberSelector(selector.NumberSelectorConfig(
                             min=1, max=24, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="h")),
-                    vol.Optional(
-                        CONF_PRIVATE_WORDS, default=current.get(CONF_PRIVATE_WORDS, DEFAULT_PRIVATE_WORDS)
-                    ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
                 }
             ),
             errors=errors,
