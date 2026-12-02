@@ -76,7 +76,7 @@ Show your Home Assistant calendars on the panel: **Settings → Devices & servic
 
 A page goes out right after you save. Change it with the calendar's ⚙ button on the integration page. Each calendar page gets its own device, linked under the panel, with an **Update calendar** button, a **Sent** time and a **Preview** of the page.
 
-Titles are shown exactly as named in your calendars, with short start times ("6p", "5:30p"), one per line in a coloured bubble. The page is drawn in the panel's six inks exactly, with no smoothed edges, so the panel shows it crisp instead of dithering it; the Preview shows the panel's real, duller colours. Events lasting several days are bars across the days. An event on two calendars is drawn once with a slanted end in the other calendar's colour. A legend at the top shows whose colour is whose.
+Titles are shown exactly as named in your calendars, with short start times ("6p", "5:30p"), one per line in a coloured bubble. Text and lines are drawn in solid ink with no soft edges, so the panel shows them crisp instead of dithering them; the Preview shows the panel's real, duller colours. Events lasting several days are bars across the days. An event on two calendars is drawn once with a slanted end in the other calendar's colour. A legend at the top shows whose colour is whose.
 
 ## Entities
 

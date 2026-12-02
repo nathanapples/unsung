@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1
+
+- Letters and numbers have their true shapes again (no more blocky, goofy glyphs): text is drawn smooth at 4x size, then cut to solid ink, so it stays crisp on the panel.
+- Yellow is the warmer golden yellow again (the panel mixes it), and month titles are black.
+
 ## 0.12.0
 
 - **Crisper on the panel:** the calendar is drawn in the panel's six inks exactly, with sharp (unsmoothed) text and whole-pixel lines, so the panel no longer dithers it into speckles. Purple and orange are a fine checkerboard of two inks. The Preview now shows the panel's real, duller colours, so it matches what you see.
