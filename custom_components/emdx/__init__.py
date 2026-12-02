@@ -18,7 +18,6 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLOR_MODES, DOMAIN, FIT_MODES
 from .coordinator import EMDXCoordinator
-from .imaging import prepare_image
 from .views import async_register_views
 
 _LOGGER = logging.getLogger(__name__)
@@ -67,23 +66,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         raw = await _load_source(hass, data)
         results = {}
         for coord in _coordinators_for(hass, data[ATTR_DEVICE_ID]):
-            portrait = bool(coord.data.portrait)
-            png = await hass.async_add_executor_job(
-                lambda: prepare_image(
-                    raw,
-                    portrait=portrait,
-                    fit=data["fit"],
-                    rotate=data["rotate"],
-                    background=data["background"],
-                    brightness=data["brightness"] / 100,
-                    contrast=data["contrast"] / 100,
-                    saturation=data["saturation"] / 100,
-                    sharpen=data["sharpen"],
-                    color_mode=data["color_mode"],
-                )
-            )
-            results[coord.config_entry.title] = await coord.async_push_png(
-                png, force=data["force"], wait=data["wait"]
+            results[coord.config_entry.title] = await coord.async_show_raw(
+                raw,
+                fit=data["fit"],
+                rotate=data["rotate"],
+                background=data["background"],
+                brightness=data["brightness"] / 100,
+                contrast=data["contrast"] / 100,
+                saturation=data["saturation"] / 100,
+                sharpen=data["sharpen"],
+                color_mode=data["color_mode"],
+                force=data["force"],
+                wait=data["wait"],
             )
         return {"panels": results} if call.return_response else None
 

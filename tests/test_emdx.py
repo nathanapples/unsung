@@ -225,3 +225,23 @@ async def test_dhcp_follows_new_ip(hass: HomeAssistant, panel: FakePanel) -> Non
     other = DhcpServiceInfo(ip="192.168.5.78", hostname="x", macaddress="001122334455")
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_DHCP}, data=other)
     assert result["reason"] == "not_emdx"
+
+
+async def test_show_image_from_uploaded_media(hass: HomeAssistant, panel: FakePanel, tmp_path) -> None:
+    """An image uploaded through Home Assistant's media picker ("My media") is sent."""
+    entry = await _setup(hass)
+    media = tmp_path / "media"
+    media.mkdir()
+    Image.new("RGB", (1000, 1500), (0, 90, 200)).save(media / "calendar.png")
+    hass.config.media_dirs = {"local": str(media)}
+    assert await async_setup_component(hass, "media_source", {})
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "SERIAL0001")})
+    resp = await hass.services.async_call(DOMAIN, "show_image", {
+        "device_id": device.id,
+        "media": {"media_content_id": "media-source://media_source/local/calendar.png",
+                  "media_content_type": "image/png"},
+        "wait": 0,
+    }, blocking=True, return_response=True)
+    assert len(panel.download_urls) == 1
+    assert entry.runtime_data.last_image_png is not None
+    assert list(resp["panels"].values())[0]["manifest_url"] == panel.download_urls[0]

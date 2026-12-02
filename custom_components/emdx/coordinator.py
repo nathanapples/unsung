@@ -36,6 +36,7 @@ from .const import (
     MANIFEST_DURATION,
     PROGRAM_ID,
 )
+from .imaging import prepare_image
 from .mdc import MDCAuthError, MDCError, MDCSession, wake_on_lan_packet
 
 _LOGGER = logging.getLogger(__name__)
@@ -312,6 +313,35 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
                 await asyncio.wait_for(content.delivered.wait(), wait)
                 delivered = True
         return {"file_id": file_id, "manifest_url": url, "delivered": delivered}
+
+    async def async_show_raw(
+        self,
+        raw: bytes,
+        *,
+        fit: str = "contain",
+        rotate: int = 0,
+        background: str = "white",
+        brightness: float = 1.0,
+        contrast: float = 1.0,
+        saturation: float = 1.0,
+        sharpen: float = 0.0,
+        color_mode: str = "panel",
+        force: bool = False,
+        wait: float = 30,
+    ) -> dict[str, Any]:
+        """Fit any image to the panel and send it."""
+        portrait = bool(self.data.portrait)
+        try:
+            png = await self.hass.async_add_executor_job(
+                lambda: prepare_image(
+                    raw, portrait=portrait, fit=fit, rotate=rotate, background=background,
+                    brightness=brightness, contrast=contrast, saturation=saturation,
+                    sharpen=sharpen, color_mode=color_mode,
+                )
+            )
+        except (OSError, ValueError) as err:
+            raise HomeAssistantError(f"Could not read that image: {err}") from err
+        return await self.async_push_png(png, force=force, wait=wait)
 
     async def async_resend(self) -> dict[str, Any]:
         if self.last_image_png is None:

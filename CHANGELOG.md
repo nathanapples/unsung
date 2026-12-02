@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Sending an image now uses one shared path for the Show image action, and images picked or uploaded through Home Assistant's media picker are covered by tests.
+
 ## 0.3.1
 
 - New icon: the original flat panel, now portrait with a thin white bezel and no stand.
