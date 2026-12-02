@@ -54,6 +54,11 @@ class CMD:
     SLEEP_TIME = 0xC6
     CONTENT = 0xC7
     ORIENTATION = 0xC8
+    BUTTON_LOCK = 0x5F
+    PICTURE_MODE = 0x71
+    CONTRAST = 0x24
+    COLOR = 0x27
+    GAMMA = 0x96
 
 
 class SUB:
@@ -69,10 +74,17 @@ class SUB:
     CONTENT_PLAYER = 0x81
     ORIENTATION = 0x81
     BG_COLOR = 0x90
+    BRIGHTNESS = 0x4F  # under SCREEN
+    USB_LOCK = 0x75  # under BATTERY
+    DAILY_REFRESH = 0xB0  # under BATTERY
 
 
 CONTENT_PLAYERS = {1: "custom_app", 3: "usb", 4: "mobile", 5: "vxt"}
 BG_COLORS = ["white", "black", "red", "green", "blue", "yellow"]
+# Picture modes as the Samsung app names them; "custom" uses the brightness/contrast/gamma/colour values.
+PICTURE_MODES = {"vivid": 0x24, "text": 0x25, "custom": 0x22}
+# Ranges from the Samsung app's sliders.
+PICTURE_RANGES = {"brightness": (-5, 5), "contrast": (0, 50), "gamma": (-3, 3), "color": (0, 50)}
 POWER_SOURCES = {0: "battery", 1: "ac", 2: "usb", 3: "wireless"}
 
 # Auto-sleep presets: minutes -> code. 0 = never. Anything else is "custom" (0xF0 hi lo).
@@ -173,6 +185,10 @@ def parse_sleep_time(data: bytes) -> int | None:
         if code == data[0]:
             return minutes
     return None
+
+
+def _signed_byte(b: int) -> int:
+    return b - 256 if b > 127 else b
 
 
 def text(payload: bytes) -> str:
@@ -441,6 +457,72 @@ class MDCSession:
         if not 1 <= len(raw) <= 64:
             raise MDCError("the device name must be 1-64 bytes")
         await self.command(CMD.DEVICE_NAME, raw)
+
+    # ---- settings the Samsung app shows (formats from its MDC command classes)
+    async def button_lock(self) -> bool:
+        p = await self.command(CMD.BUTTON_LOCK)
+        return bool(p) and p[0] == 1
+
+    async def set_button_lock(self, on: bool) -> None:
+        await self.command(CMD.BUTTON_LOCK, bytes([1 if on else 0]))
+
+    async def usb_lock(self) -> bool:
+        p = await self.command(CMD.BATTERY, bytes([SUB.USB_LOCK]))
+        return len(p) > 2 and p[2] == 1
+
+    async def set_usb_lock(self, on: bool) -> None:
+        await self.command(CMD.BATTERY, bytes([SUB.USB_LOCK, 0, 1 if on else 0]))
+
+    async def picture_mode(self) -> str | None:
+        p = await self.command(CMD.PICTURE_MODE)
+        return next((k for k, v in PICTURE_MODES.items() if p and v == p[0]), None)
+
+    async def set_picture_mode(self, mode: str) -> None:
+        await self.command(CMD.PICTURE_MODE, bytes([PICTURE_MODES[mode]]))
+
+    async def brightness(self) -> int | None:
+        p = await self.command(CMD.SCREEN, bytes([SUB.BRIGHTNESS]))
+        return _signed_byte(p[1]) if len(p) > 1 else None
+
+    async def set_brightness(self, value: int) -> None:
+        await self.command(CMD.SCREEN, bytes([SUB.BRIGHTNESS, value & 0xFF]))
+
+    async def contrast(self) -> int | None:
+        p = await self.command(CMD.CONTRAST)
+        return p[0] if p else None
+
+    async def set_contrast(self, value: int) -> None:
+        await self.command(CMD.CONTRAST, bytes([value]))
+
+    async def color(self) -> int | None:
+        p = await self.command(CMD.COLOR)
+        return p[0] if p else None
+
+    async def set_color(self, value: int) -> None:
+        await self.command(CMD.COLOR, bytes([value]))
+
+    async def gamma(self) -> int | None:
+        # The panel stores -1..-3 as 17..19.
+        p = await self.command(CMD.GAMMA)
+        return (16 - p[0] if p[0] > 16 else p[0]) if p else None
+
+    async def set_gamma(self, value: int) -> None:
+        await self.command(CMD.GAMMA, bytes([16 - value if value < 0 else value]))
+
+    async def redraw_screen(self) -> None:
+        """The app's "refresh now": a full redraw that clears ghosting."""
+        await self.command(CMD.BATTERY, bytes([SUB.DAILY_REFRESH, 0, 0]))
+
+    async def set_daily_refresh(self, hour: int, minute: int) -> None:
+        await self.command(CMD.BATTERY, bytes([SUB.DAILY_REFRESH, 0x80, 2, hour, minute]))
+
+    async def daily_refresh(self) -> tuple[int, int] | None:
+        """(hour, minute) of the next daily full redraw."""
+        p = await self.command(CMD.BATTERY, bytes([SUB.DAILY_REFRESH]))
+        i = p.find(b"\x81")
+        if i < 0 or len(p) < i + 4:
+            return None
+        return p[i + 2], p[i + 3]
 
     async def sleep(self) -> None:
         """Sleep now. The panel may drop the connection instead of replying."""

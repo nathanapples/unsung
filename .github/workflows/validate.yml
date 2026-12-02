@@ -28,15 +28,4 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install pytest-homeassistant-custom-component
-      - name: Install Home Assistant's Bluetooth component requirements
-        run: |
-          pip install $(python - <<'PY'
-          import json, os, homeassistant
-          base = os.path.join(os.path.dirname(homeassistant.__file__), "components")
-          reqs = []
-          for comp in ("bluetooth", "usb"):
-              reqs += json.load(open(os.path.join(base, comp, "manifest.json"))).get("requirements", [])
-          print(" ".join(reqs))
-          PY
-          )
       - run: python -m pytest -q

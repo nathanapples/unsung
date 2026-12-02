@@ -31,7 +31,10 @@ class FakePanel:
         self.state = {
             "battery": 87, "power": 2, "portrait": 0, "sleep": bytes([8]), "immediate": 0,
             "standby": 1, "bg": 0, "player": 4,
+            "button_lock": 0, "usb_lock": 0, "pmode": 0x24, "bright": 0, "contrast": 25, "gamma": 0,
+            "color": 25, "refresh": (3, 0),
         }
+        self.redraws = 0
         self.pin = PIN
         self.terms_agreed = True
         self.terms_accepted = False
@@ -166,6 +169,34 @@ class FakePanel:
             if sub == b"\x54":
                 self.thumbnail_urls.append(data[1:].decode())
                 return _reply(cmd, b"\x54")
+        if cmd == 0x5F:
+            if data:
+                s["button_lock"] = data[0]
+            return _reply(cmd, bytes([s["button_lock"]]))
+        if cmd == 0x1B and sub == b"\x75":
+            if len(data) > 2:
+                s["usb_lock"] = data[2]
+            return _reply(cmd, bytes([0x75, 0, s["usb_lock"]]))
+        if cmd == 0x1B and sub == b"\xb0":
+            if data[1:3] == b"\x00\x00":
+                self.redraws += 1
+            elif len(data) > 4 and data[1] == 0x80:
+                s["refresh"] = (data[3], data[4])
+            h, m = s["refresh"]
+            return _reply(cmd, bytes([0xB0, 0x81, 4, h, m, 2, 12]))
+        if cmd == 0x71:
+            if data:
+                s["pmode"] = data[0]
+            return _reply(cmd, bytes([s["pmode"]]))
+        if cmd == 0x21 and sub == b"\x4f":
+            if len(data) > 1:
+                s["bright"] = data[1]
+            return _reply(cmd, bytes([0x4F, s["bright"]]))
+        for code, key in ((0x24, "contrast"), (0x96, "gamma"), (0x27, "color")):
+            if cmd == code:
+                if data:
+                    s[key] = data[0]
+                return _reply(cmd, bytes([s[key]]))
         if cmd == 0x11:
             return None  # panel drops off instead of answering
         return _reply(cmd, b"", ack=0x4E)

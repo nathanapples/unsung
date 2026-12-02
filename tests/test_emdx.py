@@ -21,14 +21,14 @@ from .fake_panel import PIN, FakePanel
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations, mock_bluetooth):
+def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
 async def _start_network_flow(hass):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    assert result["type"] is FlowResultType.MENU
-    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "network"})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "network"
+    return result
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ async def test_setup_and_entities(hass: HomeAssistant, panel: FakePanel) -> None
     assert _ent(hass, "binary_sensor", "_awake").state == "on"
     assert _ent(hass, "select", "_orientation").state == "landscape"
     assert _ent(hass, "select", "_sleep_after").state == "20_min"
-    assert _ent(hass, "select", "_content_source").state == "mobile"
+    assert entry.runtime_data.data.content_player == "mobile"  # select hidden by default
     assert _ent(hass, "select", "_background_colour").state == "white"
     assert _ent(hass, "switch", "_network_standby").state == "on"
     assert _ent(hass, "switch", "_sleep_right_after_new_content").state == "off"
@@ -245,3 +245,80 @@ async def test_show_image_from_uploaded_media(hass: HomeAssistant, panel: FakePa
     assert len(panel.download_urls) == 1
     assert entry.runtime_data.last_image_png is not None
     assert list(resp["panels"].values())[0]["manifest_url"] == panel.download_urls[0]
+
+
+async def test_picture_dropdown(hass: HomeAssistant, panel: FakePanel, tmp_path) -> None:
+    """Pictures uploaded to Media → My media → Unsung show up in the dropdown; picking one sends it."""
+    import datetime as dt
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    media = tmp_path / "media"
+    media.mkdir()
+    hass.config.media_dirs = {"local": str(media)}
+    entry = await _setup(hass)
+    assert (media / "Unsung").is_dir()  # created for you
+    picture = _ent(hass, "select", "_picture")
+    assert picture.attributes["options"] == []
+
+    Image.new("RGB", (900, 600), (0, 120, 60)).save(media / "Unsung" / "Garden.jpg")
+    Image.new("RGB", (600, 900), (200, 0, 0)).save(media / "Unsung" / "art.png")
+    (media / "Unsung" / "notes.txt").write_text("not a picture")
+    from homeassistant.util import dt as dt_util
+
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=31))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    picture = _ent(hass, "select", "_picture")
+    assert picture.attributes["options"] == ["art.png", "Garden.jpg"]
+
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": picture.entity_id, "option": "Garden.jpg"}, blocking=True)
+    assert len(panel.download_urls) == 1
+    assert entry.runtime_data.last_image_png is not None
+    assert _ent(hass, "select", "_picture").state == "Garden.jpg"
+
+
+async def test_samsung_app_settings(hass: HomeAssistant, panel: FakePanel) -> None:
+    """The settings the Samsung app shows, read from and written to the panel."""
+    import datetime as dt
+
+    entry = await _setup(hass)
+    await hass.services.async_call("button", "press", {"entity_id": _ent(hass, "button", "_wake").entity_id}, blocking=True)
+    assert _ent(hass, "select", "_picture_mode").state == "vivid"
+    assert _ent(hass, "number", "_contrast").state == "25"
+    assert _ent(hass, "time", "_daily_screen_refresh").state == "03:00:00"
+    assert _ent(hass, "text", "_panel_name").state == "EM32DX-ABCD"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": _ent(hass, "switch", "_button_lock").entity_id}, blocking=True)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": _ent(hass, "switch", "_usb_lock").entity_id}, blocking=True)
+    await hass.services.async_call("select", "select_option",
+        {"entity_id": _ent(hass, "select", "_picture_mode").entity_id, "option": "custom"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": _ent(hass, "number", "_brightness").entity_id, "value": -3}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": _ent(hass, "number", "_gamma").entity_id, "value": -2}, blocking=True)
+    await hass.services.async_call("time", "set_value", {"entity_id": _ent(hass, "time", "_daily_screen_refresh").entity_id, "time": "04:30:00"}, blocking=True)
+    await hass.services.async_call("text", "set_value", {"entity_id": _ent(hass, "text", "_panel_name").entity_id, "value": "Kitchen"}, blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": _ent(hass, "button", "_redraw_screen").entity_id}, blocking=True)
+
+    s = panel.state
+    assert (s["button_lock"], s["usb_lock"], s["pmode"]) == (1, 1, 0x22)
+    assert s["bright"] == 0xFD and s["gamma"] == 18  # -3 and -2 as the panel stores them
+    assert s["refresh"] == (4, 30) and panel.name == "Kitchen" and panel.redraws == 1
+
+    # Read back through a fresh poll
+    await hass.services.async_call("button", "press", {"entity_id": _ent(hass, "button", "_wake").entity_id}, blocking=True)
+    assert _ent(hass, "number", "_brightness").state == "-3"
+    assert _ent(hass, "number", "_gamma").state == "-2"
+    assert _ent(hass, "time", "_daily_screen_refresh").state == "04:30:00"
+
+
+async def test_send_switches_content_source_to_mobile(hass: HomeAssistant, panel: FakePanel, tmp_path) -> None:
+    await _setup(hass)
+    panel.state["player"] = 3  # USB slideshow
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    entry.runtime_data.data.content_player = "usb"
+    src = tmp_path / "a.png"
+    Image.new("RGB", (100, 100), (0, 0, 0)).save(src)
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "SERIAL0001")})
+    await hass.services.async_call(DOMAIN, "show_image", {"device_id": device.id, "file": str(src), "wait": 0}, blocking=True)
+    assert panel.state["player"] == 4 and len(panel.download_urls) == 1

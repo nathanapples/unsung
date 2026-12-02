@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- **Calendar moved out** to its own integration, [Unsung Calendar](https://github.com/nathanapples/unsung-calendar), with its own simple setup screens. The calendar page settings and the `emdx.show_calendar` action are gone from Unsung.
+- **Picture dropdown** on the device page: upload to Media → My media → Unsung, then pick a picture to show it.
+- **More of the Samsung app's settings:** picture mode, brightness, contrast, gamma, colour, daily screen refresh time, panel name, button lock, USB lock, and a Redraw screen button.
+- The content source is set to "mobile" automatically before sending, so its dropdown is hidden by default.
+- **Bluetooth setup removed.** Add panels by IP address and PIN.
+- Configure now opens straight to the connection settings.
+
 ## 0.8.4
 
 - Back to the slanted end for shared events, now cut from the same bubble shape so it lines up exactly (no bump where the colours meet).

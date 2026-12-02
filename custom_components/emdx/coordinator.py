@@ -54,6 +54,15 @@ class PanelState:
     network_standby: bool | None = None
     background_color: str | None = None
     content_player: str | None = None
+    button_lock: bool | None = None
+    usb_lock: bool | None = None
+    picture_mode: str | None = None
+    brightness: int | None = None
+    contrast: int | None = None
+    gamma: int | None = None
+    color: int | None = None
+    daily_refresh: tuple[int, int] | None = None
+    name: str | None = None
     last_seen: datetime | None = None
 
 
@@ -96,7 +105,6 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         self.screen_content_type: str = "image/jpeg"
         self.screen_at: datetime | None = None
         self._screen_event = asyncio.Event()
-        self.calendar_page = None  # CalendarPage when enabled in the options
         self.data = PanelState()
 
     # ------------------------------------------------------------- connection
@@ -197,6 +205,15 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
             ("network_standby", s.network_standby()),
             ("background_color", s.background_color()),
             ("content_player", s.content_player()),
+            ("button_lock", s.button_lock()),
+            ("usb_lock", s.usb_lock()),
+            ("picture_mode", s.picture_mode()),
+            ("brightness", s.brightness()),
+            ("contrast", s.contrast()),
+            ("gamma", s.gamma()),
+            ("color", s.color()),
+            ("daily_refresh", s.daily_refresh()),
+            ("name", s.device_name()),
         ):
             value = await opt(coro)
             if value is not None:
@@ -217,6 +234,9 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         if attr:
             setattr(self.data, attr, value)
         self.async_set_updated_data(self.data)
+
+    async def async_redraw_screen(self) -> None:
+        await self.async_apply("redraw_screen")
 
     async def async_sleep_now(self) -> None:
         async with self.session(wake=False) as s:
@@ -301,6 +321,14 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         base = await self.async_base_url()
         url = f"{base}{self.path_prefix()}/manifest/{file_id}.json"
         async with self.session() as s:
+            # Pictures from Home Assistant only show in the panel's "mobile" content mode.
+            if self.data.content_player != "mobile":
+                try:
+                    if await s.content_player() != "mobile":
+                        await s.set_content_player("mobile")
+                    self.data.content_player = "mobile"
+                except MDCError as err:
+                    _LOGGER.debug("Could not check the content source: %s", err)
             await s.content_download(url)
             self.data.awake = True
             self.data.last_seen = dt_util.utcnow()
@@ -343,11 +371,6 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         except (OSError, ValueError) as err:
             raise HomeAssistantError(f"Could not read that image: {err}") from err
         return await self.async_push_png(png, force=force, wait=wait)
-
-    async def async_update_calendar(self) -> None:
-        if self.calendar_page is None:
-            raise HomeAssistantError("The calendar page is off. Turn it on in this panel's options.")
-        await self.calendar_page.async_update(force=True)
 
     async def async_resend(self) -> dict[str, Any]:
         if self.last_image_png is None:

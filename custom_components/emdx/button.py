@@ -1,4 +1,4 @@
-"""Buttons: wake, sleep now, resend last image, refresh screen preview."""
+"""Buttons: wake, sleep now, resend last image, redraw screen, refresh screen preview."""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -10,15 +10,14 @@ BUTTONS = {
     "wake": ("async_refresh_now", None),
     "sleep": ("async_sleep_now", None),
     "resend": ("async_resend", None),
+    "redraw": ("async_redraw_screen", None),
     "refresh_screen": ("async_request_screen", EntityCategory.DIAGNOSTIC),
-    "update_calendar": ("async_update_calendar", None),
 }
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coord = entry.runtime_data
-    keys = [k for k in BUTTONS if k != "update_calendar" or coord.calendar_page is not None]
-    async_add_entities(EMDXButton(coord, key) for key in keys)
+    async_add_entities(EMDXButton(coord, key) for key in BUTTONS)
 
 
 class EMDXButton(EMDXEntity, ButtonEntity):

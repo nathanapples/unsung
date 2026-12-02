@@ -1,4 +1,4 @@
-"""Switches: network standby, sleep right after new content."""
+"""Switches: network standby, sleep right after new content, button lock, USB lock."""
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
@@ -10,6 +10,8 @@ SWITCHES = {
     # key: (state attr, setter)
     "network_standby": ("network_standby", "set_network_standby"),
     "sleep_after_content": ("immediate_sleep", "set_immediate_sleep"),
+    "button_lock": ("button_lock", "set_button_lock"),
+    "usb_lock": ("usb_lock", "set_usb_lock"),
 }
 
 
