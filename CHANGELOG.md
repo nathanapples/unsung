@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- The calendar Preview now matches the panel: colours that aren't inks (the golden yellow, soft text edges) are mixed from ink dots the way the panel does it, and each ink is shown in the colour measured from a photo of a real panel. What goes to the panel is unchanged.
+
 ## 0.12.2
 
 - Text is drawn the normal, smooth way again (the solid-ink text looked blocky on the panel).

@@ -20,9 +20,11 @@ YELLOW = (245, 200, 0)
 # Not inks: after drawing, these become a fine checkerboard of two inks.
 PURPLE, ORANGE = (128, 0, 128), (255, 128, 0)
 _MIXES = {PURPLE: (RED, BLUE), ORANGE: (RED, YELLOW)}
-# What each ink actually looks like on the panel, for the preview in Home Assistant.
-LOOKS = {BLACK: (25, 25, 30), WHITE: (238, 236, 228), RED: (190, 40, 35), BLUE: (30, 70, 150),
-         YELLOW: YELLOW, GREEN: (40, 120, 70)}
+# The panel's six inks as it takes them, and how each one looks on a real panel (measured
+# from a photo of an EM32DX in room light, scaled so its paper reads as warm white).
+INKS = [BLACK, WHITE, (255, 255, 0), RED, BLUE, GREEN]
+LOOKS = {BLACK: (40, 40, 42), WHITE: (234, 233, 226), (255, 255, 0): (240, 214, 120), RED: (125, 55, 62),
+         BLUE: (52, 72, 132), GREEN: (58, 80, 78)}
 # Styles a calendar (or the holidays) can be drawn in: colour, and filled or outlined bubble.
 COLORS = {"blue": BLUE, "green": GREEN, "red": RED, "yellow": YELLOW, "black": BLACK,
           "purple": PURPLE, "orange": ORANGE}
@@ -71,6 +73,10 @@ class CalendarData:
     holiday_outline: bool = True
     dots: dict[dt.date, list[tuple]] = field(default_factory=dict)  # coloured dots beside the number
     weather: dict[dt.date, tuple[str, float | None, float | None]] = field(default_factory=dict)
+    # Single-day events may sit on a multi-day bar on days where the bar shows no title.
+    overlap: bool = False
+    tasks: list[tuple[str, str]] = field(default_factory=list)  # (list name, item)
+    tasks_layout: str = "bottom"  # "bottom" strip, or "panel" in place of the last month
 
 
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
@@ -137,6 +143,12 @@ def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None
                font=font, fill=ink, anchor="lm")
 
 
+def _pill_text(d, box, end, text, font, color, outline, pad) -> None:
+    x0, y0, _x1, y1 = (round(v) for v in box)
+    ink = color if outline else _ink(color)
+    d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - 2 * pad), font=font, fill=ink, anchor="lm")
+
+
 def render(
     data: CalendarData,
     *,
@@ -182,8 +194,20 @@ def render(
     for _ in range(months):
         ym.append((y, m))
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    bottom = H - M
+    if data.tasks and data.tasks_layout == "panel" and months > 1:
+        # The task list takes the last month's place.
+        ym, months = ym[:-1], months - 1
+        rows = max(1, rows - 1) if cols == 1 else rows
+        panel_h = (H - top - M) / (rows + 1) * 0.8
+        bottom -= panel_h + gy
+        _tasks(d, M, bottom + gy, W - 2 * M, panel_h, data.tasks, s, big=True)
+    elif data.tasks:
+        strip_h = _tasks(d, 0, 0, W - 2 * M, 0, data.tasks, s, measure=True)
+        bottom -= strip_h + gy
+        _tasks(d, M, bottom + gy, W - 2 * M, strip_h, data.tasks, s)
     # Busier rows of months get more of the page.
-    avail = H - top - M - (rows - 1) * gy
+    avail = bottom - top - (rows - 1) * gy
     need = [max(_month(d, 0, 0, bw, 0, *ym[i], data, today, s, show_times, measure=True)
                 for i in range(r * cols, min((r + 1) * cols, months))) for r in range(rows)]
     if sum(need) <= avail:
@@ -197,6 +221,37 @@ def render(
     out = io.BytesIO()
     _mix(im).save(out, format="PNG", optimize=True)
     return out.getvalue()
+
+
+def _tasks(d, x0, y0, w, h, tasks, s, measure=False, big=False):
+    """A to-do box: a heading per list, then items with an empty tick box, in columns."""
+    k = min(s, 1.3) * (1.5 if big else 1)
+    f_head, f_item = _font("ExtraBold", 26 * k), _font("Medium", 19 * k)
+    line = round(30 * k)
+    cols = 2 if big else 3
+    groups: dict[str, list[str]] = {}
+    for name, item in tasks:
+        groups.setdefault(name, []).append(item)
+    rows = sum(1 + -(-len(items) // cols) for items in groups.values())
+    need = rows * line + 20
+    if measure:
+        return need
+    lw = max(2, round(s))
+    d.rectangle([round(x0), round(y0), round(x0 + w), round(y0 + max(h, need))], outline=BLACK, width=lw)
+    y = y0 + 10
+    colw = (w - 24) / cols
+    for name, items in groups.items():
+        d.text((x0 + 14, y + line / 2), name, font=f_head, fill=BLACK, anchor="lm")
+        y += line
+        per = -(-len(items) // cols)
+        for i, item in enumerate(items):
+            c, r = divmod(i, per)
+            bx, by = x0 + 14 + c * colw, y + r * line + line / 2
+            box = line * 0.5
+            d.rectangle([round(bx), round(by - box / 2), round(bx + box), round(by + box / 2)], outline=BLACK, width=lw)
+            d.text((bx + box + 10, by), _fit(d, item, f_item, colw - box - 24), font=f_item, fill=BLACK, anchor="lm")
+        y += per * line
+    return need
 
 
 def _weather(d, right: float, cy: float, h: float, left_limit: float, forecast) -> None:
@@ -272,15 +327,19 @@ def _mix(im: Image.Image) -> Image.Image:
 
 
 def preview(png: bytes) -> bytes:
-    """The page as it looks on the panel: its inks are duller than screen colours."""
+    """The page as the panel will show it: colours that aren't inks (the golden yellow, soft
+    text edges) are mixed from ink dots the way the panel does, then each ink is shown in
+    the colour it really has on the panel."""
     import numpy as np
 
-    a = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).copy()
-    out = a.copy()
-    for ink, look in LOOKS.items():
-        out[np.all(a == ink, axis=-1)] = look
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    pal = Image.new("P", (1, 1))
+    flat = [c for rgb in INKS for c in rgb]
+    pal.putpalette(flat + flat[:3] * (256 - len(INKS)))
+    idx = np.asarray(img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG))
+    looks = np.array([LOOKS[ink] for ink in INKS] + [LOOKS[INKS[0]]] * (256 - len(INKS)), dtype=np.uint8)
     buf = io.BytesIO()
-    Image.fromarray(out).save(buf, format="PNG", optimize=True)
+    Image.fromarray(looks[idx]).save(buf, format="PNG", optimize=True)
     return buf.getvalue()
 
 
@@ -342,11 +401,26 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
         for li, a, b, _band in segs:
             for c in range(a, b + 1):
                 used[c] = max(used[c], li + 1)
-        need = max((used[i] + len(entries(day)) for i, day in enumerate(week) if day.month == month), default=0)
-        plans.append((segs, used, need))
+        # Which lane each day's events go in.
+        place: list[list[int]] = []
+        for i, day in enumerate(week):
+            n = len(entries(day)) if day.month == month else 0
+            if data.overlap:
+                blocked = {li for li, a, b, _ in segs if a == i}  # the bar's title is here
+                lanes, k = [], 0
+                while len(lanes) < n:
+                    if k not in blocked:
+                        lanes.append(k)
+                    k += 1
+            else:
+                lanes = list(range(used[i], used[i] + n))
+            place.append(lanes)
+        need = max((max([used[i]] + [k + 1 for k in place[i]]) for i, day in enumerate(week)
+                    if day.month == month), default=0)
+        plans.append((segs, used, need, place))
 
     # Size each week by what it holds, so busy weeks get room and quiet ones shrink.
-    base = [numh + n * row + 4 for _s, _u, n in plans]
+    base = [numh + p[2] * row + 4 for p in plans]
     if measure:
         return gtop - y0 + sum(base) + 2
     avail = y0 + bh - gtop
@@ -368,7 +442,7 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
         d.rectangle([xs[0], y, xs[7] + line_w - 1, y + line_w - 1], fill=BLACK)
     for x in xs:
         d.rectangle([x, ys[0], x + line_w - 1, ys[-1] + line_w - 1], fill=BLACK)
-    for wi, (week, (segs, used, _need)) in enumerate(zip(weeks, plans)):
+    for wi, (week, (segs, used, _need, place)) in enumerate(zip(weeks, plans)):
         cy, rh = ys[wi], ys[wi + 1] - ys[wi]
         slots = max(int((rh - numh - 2 + (row - ph)) // row), 0)
         ry = cy + line_w + numh
@@ -377,7 +451,12 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             if li >= slots:
                 continue
             box = (xs[a] + line_w + 2, ry + li * row, xs[b + 1] - 3, ry + li * row + ph)
-            _pill(d, box, band.label, f_ev, band.color, outline=band.outline, pad=pad, also=band.also)
+            # The title may only run over days where nothing sits on the bar.
+            covered = [c for c in range(a + 1, b + 1) if li in place[c][: max(slots, 0)]]
+            title_end = xs[min(covered)] - 3 if covered else box[2]
+            _pill(d, box, "", f_ev, band.color, outline=band.outline, pad=pad, also=band.also)
+            if band.label:
+                _pill_text(d, box, title_end, band.label, f_ev, band.color, band.outline, pad)
         for di, day in enumerate(week):
             if day.month != month:
                 continue
@@ -402,18 +481,24 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             if day in data.weather:
                 _weather(d, num_xy[0] - half, num_xy[1], numh, cx + 3, data.weather[day])
             items = entries(day)
-            # Events go under the lowest band lane in use on this day.
             hidden_bands = sum(1 for li, a, b, _ in segs if a <= di <= b and li >= slots)
-            free = slots - min(used[di], slots)
             if not items and not hidden_bands:
                 continue
+            lanes = place[di]
+            fits = [k for k in lanes if k < slots]
             total = len(items) + hidden_bands
-            show = items if total <= free else items[: max(free - 1, 0)]
-            yy = ry + min(used[di], slots) * row
-            for text, color, outline, also in show:
-                _pill(d, (cx + 2, yy, cx + cwi - 3, yy + ph), text, f_ev, color, outline=outline, pad=pad, also=also)
-                yy += row
+            if len(fits) < len(items) or hidden_bands:
+                fits = fits[: max(len(fits) - 1, 0)]  # keep the last row for "+N more"
+            show = items[: len(fits)]
+            on_bar = {li for li, a, b, _ in segs if a < di <= b}
+            for (text, color, outline, also), k in zip(show, fits):
+                y = ry + k * row
+                if k in on_bar:  # sits on a bar: a white edge keeps it apart
+                    d.rounded_rectangle((cx, y - 2, cx + cwi - 1, y + ph + 2), radius=ph // 3, fill=WHITE)
+                _pill(d, (cx + 2, y, cx + cwi - 3, y + ph), text, f_ev, color, outline=outline, pad=pad, also=also)
             more = total - len(show)
+            yy = ry + (max(fits) + 1 if fits else min(used[di], slots)) * row
+            free = slots - (max(fits) + 1 if fits else min(used[di], slots))
             if more and free > 0:
                 d.text((cx + pad + 3, yy + ph / 2), f"+{more} more", font=_font("Bold", ev), fill=BLUE, anchor="lm")
             elif more:
