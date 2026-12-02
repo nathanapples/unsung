@@ -124,7 +124,7 @@
         },
         "data_description": {
           "calendars": "Events from these are written in. The first is black, the others blue, green and red, with a small legend.",
-          "private_calendars": "Pick any of the calendars above whose events should only show as '<name> busy', without titles.",
+          "private_calendars": "Pick any of the calendars above whose events should only show as 'Sam busy' (the calendar's name), without titles.",
           "holiday_calendar": "Its public holidays are shown in red, e.g. Holidays in United States.",
           "view": "A whole year, or this month and the next two (bigger, with times). It moves on to the new year or month by itself.",
           "calendar_hours": "An unchanged page doesn't make the panel redraw.",
@@ -418,7 +418,7 @@
         },
         "private_calendars": {
           "name": "Private calendars",
-          "description": "Events from these calendars show only as '<name> busy'."
+          "description": "Events from these calendars show only as 'Sam busy' (the calendar's name)."
         },
         "private_words": {
           "name": "Private words",
