@@ -70,6 +70,56 @@ show_image:
       default: 30
       selector:
         number: {min: 0, max: 900, unit_of_measurement: s}
+show_calendar:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: emdx
+          multiple: true
+    calendars:
+      required: true
+      selector:
+        entity:
+          domain: calendar
+          multiple: true
+    view:
+      default: year
+      selector:
+        select:
+          translation_key: view
+          options: [year, three_months]
+    start:
+      selector:
+        date:
+    holiday_calendar:
+      selector:
+        entity:
+          domain: calendar
+    include_observances:
+      default: false
+      selector:
+        boolean:
+    labels:
+      example: '{"dentist": "Appt", "payment": ""}'
+      selector:
+        object:
+    multi_day_as_bands:
+      default: true
+      selector:
+        boolean:
+    show_times:
+      selector:
+        boolean:
+    force:
+      default: false
+      selector:
+        boolean:
+    wait:
+      default: 30
+      selector:
+        number: {min: 0, max: 900, unit_of_measurement: s}
 wake:
   fields:
     device_id:

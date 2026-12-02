@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- New action **Show calendar**: draws events from your Home Assistant calendars as a whole year or three months (with times) and sends it to the panel. Combine calendars, mark holidays, show trips as bands, and rename or hide private events.
+- Run it from an automation (for example every 6 hours); an unchanged page doesn't make the panel redraw.
+- Bundles the Fira Sans font (SIL Open Font License).
+
 ## 0.3.2
 
 - Sending an image now uses one shared path for the Show image action, and images picked or uploaded through Home Assistant's media picker are covered by tests.

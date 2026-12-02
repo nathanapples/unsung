@@ -69,6 +69,35 @@ data:
   saturation: 130
 ```
 
+## Show a calendar
+
+Action `emdx.show_calendar` draws events from any Home Assistant calendar entities (Google
+Calendar, CalDAV, Local Calendar…) and sends the page to the panel.
+
+- `view: year` writes each day's events into a whole year; `view: three_months` shows this
+  month and the next two with bigger boxes and start times.
+- Several calendars can be combined; the first is written in black, the others in blue, green and red.
+- `holiday_calendar` puts public holidays in red (observances are skipped unless `include_observances`).
+- All-day events lasting several days (trips, visits) are drawn as green bands.
+- `labels` renames or hides events: text to look for → label (empty hides). Handy for a kitchen
+  display: `{"dentist": "Appt", "credit card": ""}`.
+- An unchanged page keeps the same id, so the panel isn't made to redraw for nothing.
+
+Update it every 6 hours:
+
+```yaml
+triggers:
+  - trigger: time_pattern
+    hours: "/6"
+actions:
+  - action: emdx.show_calendar
+    data:
+      device_id: <your panel>
+      calendars: [calendar.family]
+      holiday_calendar: calendar.holidays_in_united_states
+      view: year
+```
+
 ## Entities
 
 - **Sensors:** battery, power source, last image delivered

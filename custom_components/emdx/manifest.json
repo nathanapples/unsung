@@ -3,6 +3,7 @@
   "name": "Unsung: Samsung E-Paper (EMDX)",
   "after_dependencies": [
     "bluetooth",
+    "calendar",
     "camera",
     "media_player",
     "media_source"
@@ -42,5 +43,5 @@
       "modelName": "EM*DX*"
     }
   ],
-  "version": "0.3.2"
+  "version": "0.4.0"
 }

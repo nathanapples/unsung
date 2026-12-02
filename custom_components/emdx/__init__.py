@@ -18,6 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLOR_MODES, DOMAIN, FIT_MODES
 from .coordinator import EMDXCoordinator
+from .calendar_view import register as register_calendar
 from .views import async_register_views
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,6 +92,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(
         DOMAIN, "show_image", show_image, schema=SHOW_IMAGE_SCHEMA, supports_response=SupportsResponse.OPTIONAL
     )
+    register_calendar(hass, _coordinators_for)
     for name, method in (
         ("wake", "async_refresh_now"),
         ("sleep", "async_sleep_now"),

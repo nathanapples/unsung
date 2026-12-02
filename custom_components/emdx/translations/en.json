@@ -219,6 +219,12 @@
         "grayscale": "Grayscale (best for text)",
         "six_color": "Six inks (Home Assistant dithers)"
       }
+    },
+    "view": {
+      "options": {
+        "year": "Year",
+        "three_months": "Three months"
+      }
     }
   },
   "services": {
@@ -325,6 +331,56 @@
         "device_id": {
           "name": "Panel",
           "description": "The E-Paper panel(s) to use."
+        }
+      }
+    },
+    "show_calendar": {
+      "name": "Show calendar",
+      "description": "Draw events from Home Assistant calendars as a year or three-month page and send it to the panel. An unchanged page is not redrawn.",
+      "fields": {
+        "device_id": {
+          "name": "Panel",
+          "description": "The E-Paper panel(s) to use."
+        },
+        "calendars": {
+          "name": "Calendars",
+          "description": "Calendars whose events are written in. The first is black; others are blue, green, red."
+        },
+        "view": {
+          "name": "View",
+          "description": "A whole year, or this month and the next two (bigger, with times)."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Which year or first month to show. Default: the current one."
+        },
+        "holiday_calendar": {
+          "name": "Holiday calendar",
+          "description": "Its events are shown in red, e.g. Holidays in United States."
+        },
+        "include_observances": {
+          "name": "Include observances",
+          "description": "Also show observances (Valentine's Day, Tax Day...) from the holiday calendar."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "Rename or hide events: text to look for → label to show. An empty label hides the event. First match wins."
+        },
+        "multi_day_as_bands": {
+          "name": "Multi-day events as bands",
+          "description": "Draw all-day events lasting several days as a green band (trips, visits)."
+        },
+        "show_times": {
+          "name": "Show times",
+          "description": "Put start times before events. Default: on for three months, off for a year."
+        },
+        "force": {
+          "name": "Force redraw",
+          "description": "Redraw even if nothing changed."
+        },
+        "wait": {
+          "name": "Wait",
+          "description": "Seconds to wait for the panel to download the page."
         }
       }
     }
