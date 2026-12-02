@@ -20,6 +20,7 @@ from .const import (
     CONF_HOLIDAY_COLOR,
     CONF_HOURS,
     CONF_PRIVATE_CALENDARS,
+    CONF_TODO_LISTS,
     CONF_VIEW,
     CONF_WEATHER,
     DEFAULT_HOLIDAY_COLOR,
@@ -52,6 +53,8 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
             ): cals,
             vol.Optional(CONF_WEATHER, description={"suggested_value": current.get(CONF_WEATHER) or None}):
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
+            vol.Optional(CONF_TODO_LISTS, description={"suggested_value": current.get(CONF_TODO_LISTS, [])}):
+                selector.EntitySelector(selector.EntitySelectorConfig(domain="todo", multiple=True)),
         }
     )
 
@@ -63,6 +66,7 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     out[CONF_HOURS] = int(out.get(CONF_HOURS) or DEFAULT_HOURS)
     out[CONF_DOT_CALENDARS] = list(out.get(CONF_DOT_CALENDARS) or [])
     out[CONF_WEATHER] = out.get(CONF_WEATHER) or ""
+    out[CONF_TODO_LISTS] = list(out.get(CONF_TODO_LISTS) or [])
     return out
 
 

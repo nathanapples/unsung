@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .calendar_render import DEFAULT_STYLES, Band, CalendarData, Item, render, short_time, style
+from .calendar_render import BLACK, DEFAULT_STYLES, Band, CalendarData, Item, render, short_time, style
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,6 +116,32 @@ async def _get_weather(hass: HomeAssistant, entity_id: str, today: dt.date) -> d
     return out
 
 
+async def _get_tasks(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, list]:
+    """Open items from to-do lists (Google Tasks, Local to-do, Shopping list, ...)."""
+    try:
+        resp = await hass.services.async_call(
+            "todo", "get_items", {"status": ["needs_action"]}, target={"entity_id": entity_ids},
+            blocking=True, return_response=True,
+        )
+    except HomeAssistantError as err:
+        _LOGGER.warning("Could not read to-do lists: %s", err)
+        return {}
+    return {eid: (resp or {}).get(eid, {}).get("items", []) for eid in entity_ids}
+
+
+def _due(item: dict) -> dt.date | None:
+    due = item.get("due")
+    if not due:
+        return None
+    when = dt_util.parse_datetime(str(due))
+    if when is not None:
+        return dt_util.as_local(when).date()
+    try:
+        return dt.date.fromisoformat(str(due)[:10])
+    except ValueError:
+        return None
+
+
 async def async_build_data(
     hass: HomeAssistant, cfg: dict[str, Any], today: dt.date
 ) -> tuple[CalendarData, dt.date, int]:
@@ -141,6 +167,28 @@ async def async_build_data(
                 if color not in data.dots.setdefault(day, []):
                     data.dots[day].append(color)
         data.legend.append((calendar_name(hass, entity_id), color, "dot"))
+    # To-do lists: every open item in the box at the bottom; dated ones also on their day
+    # (overdue ones on today, so they don't disappear).
+    task_items: list[tuple[dt.date, Item]] = []
+    todo_lists = list(dict.fromkeys(cfg.get("todo_lists") or []))
+    if todo_lists:
+        lists = await _get_tasks(hass, todo_lists)
+        for entity_id in todo_lists:
+            name = calendar_name(hass, entity_id)
+            for it in lists.get(entity_id, []):
+                text = (it.get("summary") or "").strip()
+                if not text:
+                    continue
+                due = _due(it)
+                label = ""
+                if due is not None:
+                    label = f"{due.month}/{due.day}"
+                    if due < today:
+                        label = f"! {label}"
+                    day = today if due < today else due
+                    if first <= day < end:
+                        task_items.append((day, Item(text, BLACK, task=True)))
+                data.tasks.append((name, text, label))
     if cfg.get("weather"):
         data.weather = await _get_weather(hass, cfg["weather"], today)
 
@@ -201,6 +249,10 @@ async def async_build_data(
             continue
         shown_items[key] = item
         data.items.setdefault(day, []).append(item)
+
+    # Tasks come first on their day.
+    for day, item in reversed(task_items):
+        data.items.setdefault(day, []).insert(0, item)
 
     # Back-to-back or overlapping bands with the same label become one (two bookings, one trip).
     merged: list[Band] = []

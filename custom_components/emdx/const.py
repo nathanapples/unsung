@@ -49,6 +49,7 @@ CONF_HOLIDAY_COLOR = "holiday_color"
 CONF_DOT_CALENDARS = "dot_calendars"
 CONF_DOT_COLORS = "dot_colors"
 CONF_WEATHER = "weather"
+CONF_TODO_LISTS = "todo_lists"
 DEFAULT_HOURS = 6
 DEFAULT_VIEW = "three_months"
 DEFAULT_HOLIDAY_COLOR = "red_outline"

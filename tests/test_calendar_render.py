@@ -186,3 +186,34 @@ def test_page_fills_use_panel_inks() -> None:
     colors = {c for _n, c in img.getcolors(1 << 20)}
     assert {BLACK, WHITE, RED, BLUE, GREEN} <= colors and PURPLE not in colors  # purple became red + blue
     assert Image.open(io.BytesIO(preview(png))).size == (1440, 2560)
+
+
+async def test_todo_lists(hass: HomeAssistant, fake_calendars) -> None:
+    from homeassistant.core import SupportsResponse
+
+    calls = []
+
+    async def get_items(call):
+        calls.append(dict(call.data))
+        return {
+            "todo.my_tasks": {"items": [
+                {"summary": "Make Pmnt to Student Loan", "status": "needs_action", "due": "2026-04-19"},
+                {"summary": "Order cards", "status": "needs_action", "due": "2026-05-08"},
+                {"summary": "Return library books", "status": "needs_action"}]},
+            "todo.groceries": {"items": [{"summary": "Oat Milk", "status": "needs_action"}]},
+        }
+
+    hass.services.async_register("todo", "get_items", get_items, supports_response=SupportsResponse.ONLY)
+    hass.states.async_set("todo.my_tasks", "3", {"friendly_name": "My tasks"})
+    hass.states.async_set("todo.groceries", "1", {"friendly_name": "Groceries"})
+    cfg = {"calendars": ["calendar.home"], "view": "three_months", "start": dt.date(2026, 5, 1),
+           "todo_lists": ["todo.my_tasks", "todo.groceries"]}
+    data, _, _ = await calendar_view.async_build_data(hass, cfg, dt.date(2026, 5, 3))
+    assert calls[0]["status"] == ["needs_action"]
+    assert data.tasks == [("My tasks", "Make Pmnt to Student Loan", "! 4/19"), ("My tasks", "Order cards", "5/8"),
+                          ("My tasks", "Return library books", ""), ("Groceries", "Oat Milk", "")]
+    # Overdue on today, dated on its day, first on the day
+    assert data.items[dt.date(2026, 5, 3)][0].text == "Make Pmnt to Student Loan" and data.items[dt.date(2026, 5, 3)][0].task
+    assert data.items[dt.date(2026, 5, 8)][0].task
+    assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 3),
+                  portrait=True, show_times=True)

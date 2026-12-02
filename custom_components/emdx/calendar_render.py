@@ -50,6 +50,7 @@ class Item:
     time: str | None = None  # "6p", "5:30p" for timed events
     outline: bool = False
     also: list = field(default_factory=list)  # (colour, outline) of other calendars it's on
+    task: bool = False  # a to-do with this due date: drawn with a tick box
 
 
 @dataclass
@@ -61,6 +62,7 @@ class Band:
     outline: bool = False
     order: int = 0  # which calendar it came from
     also: list = field(default_factory=list)  # (colour, outline) of other calendars it's on
+    task: bool = False  # a to-do with this due date: drawn with a tick box
 
 
 @dataclass
@@ -223,34 +225,52 @@ def render(
     return out.getvalue()
 
 
+def _task_pill(d, box, text, font, color, outline, pad) -> None:
+    """A dated to-do on its day: an outlined bubble with a tick box in front."""
+    x0, y0, x1, y1 = (round(v) for v in box)
+    h = y1 - y0
+    _pill(d, box, "", font, color, outline=True, pad=pad)
+    b = round(h * 0.55)
+    bx, by = x0 + round(pad * 0.8), y0 + (h - b) // 2
+    d.rectangle([bx, by, bx + b, by + b], outline=color, width=max(2, h // 12))
+    tx = bx + b + round(pad * 0.6)
+    d.text((tx, (y0 + y1) / 2), _fit(d, text, font, x1 - tx - pad), font=font, fill=color, anchor="lm")
+
+
 def _tasks(d, x0, y0, w, h, tasks, s, measure=False, big=False):
-    """A to-do box: a heading per list, then items with an empty tick box, in columns."""
-    k = min(s, 1.3) * (1.5 if big else 1)
-    f_head, f_item = _font("ExtraBold", 26 * k), _font("Medium", 19 * k)
-    line = round(30 * k)
-    cols = 2 if big else 3
-    groups: dict[str, list[str]] = {}
-    for name, item in tasks:
-        groups.setdefault(name, []).append(item)
-    rows = sum(1 + -(-len(items) // cols) for items in groups.values())
-    need = rows * line + 20
+    """A to-do box: each list in its own column, heading on top, items down the column."""
+    ev = max(11.0, min(w / 7 * 0.086, 17.0))  # same size as the calendar's event text
+    f_head, f_item, f_due = _font("Bold", ev * 1.15), _font("Medium", ev), _font("Bold", ev)
+    line = round(ev * 1.55)
+    groups: dict[str, list[tuple[str, str]]] = {}
+    for t in tasks:
+        groups.setdefault(t[0], []).append((t[1], t[2] if len(t) > 2 else ""))
+    per_list, down = 3, 6  # each list: up to six items down a column, then the next of three columns
+    need = (1 + down) * line + 20
     if measure:
         return need
     lw = max(2, round(s))
     d.rectangle([round(x0), round(y0), round(x0 + w), round(y0 + max(h, need))], outline=BLACK, width=lw)
-    y = y0 + 10
-    colw = (w - 24) / cols
-    for name, items in groups.items():
-        d.text((x0 + 14, y + line / 2), name, font=f_head, fill=BLACK, anchor="lm")
-        y += line
-        per = -(-len(items) // cols)
-        for i, item in enumerate(items):
-            c, r = divmod(i, per)
-            bx, by = x0 + 14 + c * colw, y + r * line + line / 2
-            box = line * 0.5
-            d.rectangle([round(bx), round(by - box / 2), round(bx + box), round(by + box / 2)], outline=BLACK, width=lw)
-            d.text((bx + box + 10, by), _fit(d, item, f_item, colw - box - 24), font=f_item, fill=BLACK, anchor="lm")
-        y += per * line
+    colw = (w - 24) / max(len(groups), 2)
+    box = round(line * 0.5)
+    for c, (name, items) in enumerate(groups.items()):
+        cx = x0 + 14 + c * colw
+        if c:  # a line between lists
+            d.rectangle([round(cx - 12), round(y0 + 10), round(cx - 12) + lw - 1, round(y0 + max(h, need) - 10)], fill=BLACK)
+        d.text((cx, y0 + 10 + line / 2), name, font=f_head, fill=BLACK, anchor="lm")
+        rows_n = down
+        items = items[: per_list * down]
+        # Columns only as needed, so a short list gets the full width (no cut-off names).
+        sub = (colw - 12) / max(1, min(per_list, -(-len(items) // down)))
+        for i, (item, due) in enumerate(items):
+            sc, r = divmod(i, rows_n)
+            ix = cx + sc * sub
+            by = y0 + 10 + (r + 1) * line + line / 2
+            d.rectangle([round(ix), round(by - box / 2), round(ix + box), round(by + box / 2)], outline=BLACK, width=lw)
+            dw = d.textlength(due, font=f_due) + 8 if due else 0
+            d.text((ix + box + 8, by), _fit(d, item, f_item, sub - box - 22 - dw), font=f_item, fill=BLACK, anchor="lm")
+            if due:
+                d.text((ix + sub - 12, by), due, font=f_due, fill=BLACK, anchor="rm")
     return need
 
 
@@ -389,8 +409,8 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
 
     def entries(day) -> list[tuple]:
-        return [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline, it.also)
-                      for it in data.items.get(day, [])]
+        return [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline,
+                 (it.also, it.task)) for it in data.items.get(day, [])]
 
     holidays = [Band(day, day, name, data.holiday_color, data.holiday_outline)
                 for day, name in sorted(data.holidays.items())]
@@ -495,7 +515,12 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
                 y = ry + k * row
                 if k in on_bar:  # sits on a bar: a white edge keeps it apart
                     d.rounded_rectangle((cx, y - 2, cx + cwi - 1, y + ph + 2), radius=ph // 3, fill=WHITE)
-                _pill(d, (cx + 2, y, cx + cwi - 3, y + ph), text, f_ev, color, outline=outline, pad=pad, also=also)
+                also, task = also
+                box = (cx + 2, y, cx + cwi - 3, y + ph)
+                if task:
+                    _task_pill(d, box, text, f_ev, color, outline, pad)
+                else:
+                    _pill(d, box, text, f_ev, color, outline=outline, pad=pad, also=also)
             more = total - len(show)
             yy = ry + (max(fits) + 1 if fits else min(used[di], slots)) * row
             free = slots - (max(fits) + 1 if fits else min(used[di], slots))

@@ -25,6 +25,7 @@ from .const import (
     CONF_HOLIDAY_COLOR,
     CONF_HOURS,
     CONF_PRIVATE_CALENDARS,
+    CONF_TODO_LISTS,
     CONF_VIEW,
     CONF_WEATHER,
     DEFAULT_HOLIDAY_COLOR,
@@ -96,6 +97,7 @@ class CalendarPage:
                 "dot_calendars": list(cfg.get(CONF_DOT_CALENDARS) or []),
                 "dot_colors": dict(cfg.get(CONF_DOT_COLORS) or {}),
                 "weather": cfg.get(CONF_WEATHER) or None,
+                "todo_lists": list(cfg.get(CONF_TODO_LISTS) or []),
             }
             png = await async_render_page(self.hass, page_cfg, portrait=bool(self.coord.data.portrait))
             self.drawn = dt_util.utcnow()
