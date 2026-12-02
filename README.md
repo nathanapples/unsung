@@ -81,7 +81,7 @@ Configure → Calendar page**.
   shown in a legend at the top. Purple and orange aren't panel inks, so the panel mixes them.
 - **Private calendars:** events show only as "Sam busy" (the calendar's name), without titles.
 - **Holiday calendar:** public holidays, in the colour you pick (red outline by default).
-- **View:** a whole year, or this month and the next two (bigger, with times). It moves on to the
+- **View:** a whole year, or this month and the next two (bigger). It moves on to the
   new year or month by itself.
 - **Update every:** default 6 hours. An unchanged page doesn't make the panel redraw.
   The **Update calendar** button redraws it now.

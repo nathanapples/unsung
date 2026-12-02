@@ -125,7 +125,7 @@
           "calendars": "Events from these are shown in coloured bubbles, with a legend at the top. You pick the colours on the next page.",
           "private_calendars": "Pick any of the calendars above whose events should only show as 'Sam busy' (the calendar's name), without titles.",
           "holiday_calendar": "Its public holidays are marked, e.g. Holidays in United States.",
-          "view": "A whole year, or this month and the next two (bigger, with times). It moves on to the new year or month by itself.",
+          "view": "A whole year, or this month and the next two (bigger). It moves on to the new year or month by itself.",
           "calendar_hours": "An unchanged page doesn't make the panel redraw."
         }
       },
@@ -429,7 +429,7 @@
         },
         "show_times": {
           "name": "Show times",
-          "description": "Put start times before events. Default: on for three months, off for a year."
+          "description": "Put start times in front of event names. Off by default."
         },
         "force": {
           "name": "Force redraw",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Holidays sit at the top of their day, above trips and events.
+- The colour legend is centred.
+- No times in front of event names (the Show calendar action can still add them with `show_times`).
+
 ## 0.8.0
 
 - Pick each calendar's colour, and the holidays' colour, in the calendar page settings (a second page after picking calendars). Blue, green, red, yellow, black, purple or orange, each filled or outlined.

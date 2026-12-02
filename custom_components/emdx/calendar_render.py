@@ -133,9 +133,9 @@ def render(
     if legend:
         f_leg = _font("Medium", 20 * min(s, 1.3))
         lh = 34 * min(s, 1.3)
-        lx = M
-        for name, color, outline in legend:
-            w = d.textlength(name, font=f_leg) + lh + 6
+        widths = [d.textlength(name, font=f_leg) + lh + 6 for name, _c, _o in legend]
+        lx = (W - sum(widths) - 12 * (len(widths) - 1)) / 2
+        for (name, color, outline), w in zip(legend, widths):
             _pill(d, (lx, top, lx + w, top + lh), name, f_leg, color, outline=outline, pad=lh / 2)
             lx += w + 12
         top += lh + 18 * min(s, 1.3)
@@ -161,15 +161,17 @@ def render(
     return out.getvalue()
 
 
-def _lanes(week: list[dt.date], month: int, bands: list[Band]) -> list[tuple[int, int, int, Band]]:
+def _lanes(week: list[dt.date], month: int, bands: list[Band], first: list[Band] = ()) -> list[tuple[int, int, int, Band]]:
     """Multi-day bands in this week as (lane, first column, last column, band), stacked like
-    a phone calendar: longer and earlier bands take the top lanes."""
+    a phone calendar: `first` (the holidays) on top, then longer and earlier bands."""
     segs = []
-    for band in bands:
-        cols = [i for i, day in enumerate(week) if day.month == month and band.start <= day <= band.end]
-        if cols:
-            segs.append((cols[0], cols[-1], band))
-    segs.sort(key=lambda t: (t[0], -(t[1] - t[0]), t[2].label))
+    for rank, group in enumerate((first, bands)):
+        for band in group:
+            cols = [i for i, day in enumerate(week) if day.month == month and band.start <= day <= band.end]
+            if cols:
+                segs.append((rank, cols[0], cols[-1], band))
+    segs.sort(key=lambda t: (t[0], t[1], -(t[2] - t[1]), t[3].label))
+    segs = [(a, b, band) for _r, a, b, band in segs]
     lanes: list[int] = []  # last column used in each lane
     out = []
     for a, b, band in segs:
@@ -203,13 +205,14 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
 
     def entries(day) -> list[tuple[str, tuple, bool]]:
-        out = [(data.holidays[day], data.holiday_color, data.holiday_outline)] if day in data.holidays else []
-        return out + [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline)
+        return [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline)
                       for it in data.items.get(day, [])]
 
+    holidays = [Band(day, day, name, data.holiday_color, data.holiday_outline)
+                for day, name in sorted(data.holidays.items())]
     plans = []
     for week in weeks:
-        segs = _lanes(week, month, data.bands)
+        segs = _lanes(week, month, data.bands, holidays)
         used = [0] * 7  # band lanes in use on each day
         for li, a, b, _band in segs:
             for c in range(a, b + 1):

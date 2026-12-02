@@ -189,9 +189,7 @@ async def async_build_data(
 async def async_render_page(hass: HomeAssistant, cfg: dict[str, Any], *, portrait: bool) -> bytes:
     today = dt_util.now().date()
     data, first, months = await async_build_data(hass, cfg, today)
-    show_times = cfg.get("show_times")
-    if show_times is None:
-        show_times = cfg.get("view", "year") == "three_months"
+    show_times = bool(cfg.get("show_times", False))  # names only, unless the action asks for times
     try:
         return await hass.async_add_executor_job(
             lambda: render(data, first_month=first, months=months, today=today,
