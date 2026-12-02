@@ -19,7 +19,9 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AUTO_WAKE,
+    CONF_CAL_COLORS,
     CONF_CAL_ENABLED,
+    CONF_HOLIDAY_COLOR,
     CONF_CAL_HOURS,
     CONF_CALENDARS,
     CONF_HOLIDAY_CALENDAR,
@@ -415,6 +417,32 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
 class EMDXOptionsFlow(OptionsFlow):
     """Two pages: panel connection settings, and the built-in calendar page."""
 
+    _calendar: dict[str, Any]
+
+    async def async_step_calendar_colors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Second calendar page: a colour for each calendar and for the holidays."""
+        from .calendar_render import DEFAULT_STYLES, STYLES
+        from .calendar_view import calendar_name
+
+        cals = [c for c in self._calendar[CONF_CALENDARS] if c != self._calendar[CONF_HOLIDAY_CALENDAR]]
+        if user_input is not None:
+            holiday = user_input.pop(CONF_HOLIDAY_COLOR, "red_outline")
+            # Field labels are calendar names; map them back to the calendars.
+            by_name = {calendar_name(self.hass, c): c for c in cals}
+            colors = {by_name[k]: v for k, v in user_input.items() if k in by_name}
+            return self._save({**self._calendar, CONF_CAL_COLORS: colors, CONF_HOLIDAY_COLOR: holiday})
+        saved = self.config_entry.options.get(CONF_CAL_COLORS) or {}
+        pick = selector.SelectSelector(selector.SelectSelectorConfig(
+            options=STYLES, translation_key="cal_color", mode=selector.SelectSelectorMode.DROPDOWN))
+        fields: dict[Any, Any] = {}
+        for i, cal in enumerate(cals):
+            default = saved.get(cal) or DEFAULT_STYLES[i % len(DEFAULT_STYLES)]
+            fields[vol.Required(calendar_name(self.hass, cal), default=default)] = pick
+        if self._calendar[CONF_HOLIDAY_CALENDAR]:
+            fields[vol.Required(CONF_HOLIDAY_COLOR, default=self.config_entry.options.get(
+                CONF_HOLIDAY_COLOR, "red_outline"))] = pick
+        return self.async_show_form(step_id="calendar_colors", data_schema=vol.Schema(fields))
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="init", menu_options=["calendar", "panel"])
 
@@ -448,6 +476,9 @@ class EMDXOptionsFlow(OptionsFlow):
             user_input[CONF_HOLIDAY_CALENDAR] = user_input.get(CONF_HOLIDAY_CALENDAR) or ""
             if user_input.get(CONF_CAL_ENABLED) and not user_input[CONF_CALENDARS]:
                 errors[CONF_CALENDARS] = "no_calendars"
+            elif user_input[CONF_CALENDARS] or user_input[CONF_HOLIDAY_CALENDAR]:
+                self._calendar = user_input
+                return await self.async_step_calendar_colors()
             else:
                 return self._save(user_input)
         cal = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar", multiple=True))

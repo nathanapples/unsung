@@ -18,7 +18,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
-from .calendar_render import CAL_COLORS, Band, CalendarData, Item, render, short_time
+from .calendar_render import DEFAULT_STYLES, STYLES, Band, CalendarData, Item, render, short_time, style
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ SHOW_CALENDAR_SCHEMA = vol.Schema(
         vol.Optional("view", default="year"): vol.In(VIEWS),
         vol.Optional("start"): cv.date,
         vol.Optional("holiday_calendar"): cv.entity_id,
+        vol.Optional("colors", default={}): vol.Schema({cv.entity_id: vol.In(STYLES)}),
+        vol.Optional("holiday_color", default="red_outline"): vol.In(STYLES),
         vol.Optional("include_observances", default=False): cv.boolean,
         vol.Optional("labels", default={}): vol.Schema({cv.string: vol.Any(None, cv.string)}),
         vol.Optional("multi_day_as_bands", default=True): cv.boolean,
@@ -102,6 +104,8 @@ async def async_build_data(
     calendars = list(dict.fromkeys(cfg["calendars"]))
     holiday_cal = cfg.get("holiday_calendar")
     data = CalendarData()
+    data.holiday_color, data.holiday_outline = style(cfg.get("holiday_color"), "red_outline")
+    colors = cfg.get("colors") or {}
 
     wanted = list(dict.fromkeys(calendars + ([holiday_cal] if holiday_cal else [])))
     events = await _get_events(hass, wanted, first, end)
@@ -120,10 +124,10 @@ async def async_build_data(
     timed: list[tuple[dt.date, str, int, Item]] = []
     bands: list[Band] = []
     for index, entity_id in enumerate(shown):
-        color = CAL_COLORS[index % len(CAL_COLORS)]
+        color, outline = style(colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
         name = calendar_name(hass, entity_id)
         if len(shown) > 1:
-            data.legend.append((name, color))
+            data.legend.append((name, color, outline))
         for ev in events.get(entity_id, []):
             title = ev.get("summary") or ""
             if entity_id in private:
@@ -136,11 +140,11 @@ async def async_build_data(
             if not isinstance(start, dt.datetime):
                 last = stop - dt.timedelta(days=1) if not isinstance(stop, dt.datetime) else start
                 if cfg.get("multi_day_as_bands", True) and last > start:
-                    bands.append(Band(start, last, label, color))
+                    bands.append(Band(start, last, label, color, outline, index))
                     continue
                 day = start
                 while day <= last:
-                    timed.append((day, "", index, Item(label, color)))
+                    timed.append((day, "", index, Item(label, color, outline=outline)))
                     day += dt.timedelta(days=1)
             else:
                 # A timed event that runs into later days (a weekend away) is a band too.
@@ -148,10 +152,10 @@ async def async_build_data(
                 if isinstance(stop, dt.datetime) and stop.time() == dt.time(0, 0):
                     last -= dt.timedelta(days=1)
                 if cfg.get("multi_day_as_bands", True) and last > start.date():
-                    bands.append(Band(start.date(), last, label, color))
+                    bands.append(Band(start.date(), last, label, color, outline, index))
                     continue
                 timed.append((start.date(), start.strftime("%H:%M"), index,
-                              Item(label, color, short_time(start.time()))))
+                              Item(label, color, short_time(start.time()), outline)))
 
     # All calendars together: all-day items first, then by start time. An event with exactly
     # the same name twice on one day is shown once.
@@ -167,13 +171,13 @@ async def async_build_data(
 
     # Back-to-back or overlapping bands with the same label become one (two bookings, one trip).
     merged: list[Band] = []
-    for band in sorted(bands, key=lambda b: (b.label.lower(), CAL_COLORS.index(b.color) if b.color in CAL_COLORS else 99, b.start)):
+    for band in sorted(bands, key=lambda b: (b.label.lower(), b.order, b.start)):
         prev = merged[-1] if merged else None
-        if (prev and prev.label.lower() == band.label.lower() and prev.color == band.color
+        if (prev and prev.label.lower() == band.label.lower() and prev.order == band.order
                 and band.start <= prev.end + dt.timedelta(days=1)):
             prev.end = max(prev.end, band.end)
         else:
-            merged.append(Band(band.start, band.end, band.label, band.color))
+            merged.append(Band(band.start, band.end, band.label, band.color, band.outline, band.order))
     # The same trip on two people's calendars is drawn once, in the first calendar's colour.
     unique: dict[tuple, Band] = {}
     for band in merged:

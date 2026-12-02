@@ -76,10 +76,11 @@ Configure → Calendar page**.
 
 - **Calendars:** pick any calendar entities (Google Calendar, CalDAV, Local Calendar…). To add
   someone else's calendar, add their account to Home Assistant's Google Calendar integration,
-  or share their calendar with yours in Google, then pick it here. Each calendar gets its own
-  colour (blue, green, red, yellow, black, in the order you pick them), shown in a legend at the top.
+  or share their calendar with yours in Google, then pick it here. On the next page you pick
+  each calendar's colour (blue, green, red, yellow, black, purple or orange, filled or outlined),
+  shown in a legend at the top. Purple and orange aren't panel inks, so the panel mixes them.
 - **Private calendars:** events show only as "Sam busy" (the calendar's name), without titles.
-- **Holiday calendar:** public holidays in red.
+- **Holiday calendar:** public holidays, in the colour you pick (red outline by default).
 - **View:** a whole year, or this month and the next two (bigger, with times). It moves on to the
   new year or month by itself.
 - **Update every:** default 6 hours. An unchanged page doesn't make the panel redraw.

@@ -156,7 +156,24 @@ async def test_private_calendar_and_legend(hass: HomeAssistant, fake_calendars) 
     texts = [i.text for i in data.items[dt.date(2026, 5, 4)]]
     assert "Patience busy" in texts and "Soccer" not in texts
     assert data.items[dt.date(2026, 5, 5)][0].text == "Dr Smith"  # shown as named
-    assert [n for n, _c in data.legend] == ["Nathan", "Patience Personal"]
+    assert [e[0] for e in data.legend] == ["Nathan", "Patience Personal"]
+
+
+async def test_calendar_colours(hass: HomeAssistant, fake_calendars) -> None:
+    from custom_components.emdx.calendar_render import BLUE, GREEN, PURPLE
+
+    hass.states.async_set("calendar.home", "off", {"friendly_name": "Nathan"})
+    hass.states.async_set("calendar.kid", "off", {"friendly_name": "Sage"})
+    call = calendar_view.SHOW_CALENDAR_SCHEMA({
+        "device_id": "x", "calendars": ["calendar.home", "calendar.kid"], "view": "three_months",
+        "start": "2026-05-01", "colors": {"calendar.kid": "purple", "calendar.home": "green_outline"},
+        "holiday_calendar": "calendar.holidays", "holiday_color": "blue",
+    })
+    data, _, _ = await calendar_view.async_build_data(hass, call, dt.date(2026, 5, 1))
+    assert data.legend == [("Nathan", GREEN, True), ("Sage", PURPLE, False)]
+    assert (data.holiday_color, data.holiday_outline) == (BLUE, False)
+    item = data.items[dt.date(2026, 5, 5)][0]
+    assert item.color == GREEN and item.outline
 
 
 async def test_calendar_page_options_schedule_and_button(
@@ -177,10 +194,16 @@ async def test_calendar_page_options_schedule_and_button(
         "calendar_enabled": True, "calendars": ["calendar.home"], "holiday_calendar": "calendar.holidays",
         "view": "three_months", "calendar_hours": 6,
     })
+    assert result["step_id"] == "calendar_colors"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "Home": "purple", "holiday_color": "blue",
+    })
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     entry = hass.config_entries.async_get_entry(entry.entry_id)
     assert entry.options["base_url"] == "http://127.0.0.1:8123"  # panel options kept
+    assert entry.options["calendar_colors"] == {"calendar.home": "purple"}
+    assert entry.options["holiday_color"] == "blue"
     coord = entry.runtime_data
     assert coord.calendar_page is not None and coord.calendar_page.hours == 6
 

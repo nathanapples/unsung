@@ -122,11 +122,18 @@
           "calendar_hours": "Update every"
         },
         "data_description": {
-          "calendars": "Events from these are written in. The first is black, the others blue, green and red, with a small legend.",
+          "calendars": "Events from these are shown in coloured bubbles, with a legend at the top. You pick the colours on the next page.",
           "private_calendars": "Pick any of the calendars above whose events should only show as 'Sam busy' (the calendar's name), without titles.",
-          "holiday_calendar": "Its public holidays are shown in red, e.g. Holidays in United States.",
+          "holiday_calendar": "Its public holidays are marked, e.g. Holidays in United States.",
           "view": "A whole year, or this month and the next two (bigger, with times). It moves on to the new year or month by itself.",
           "calendar_hours": "An unchanged page doesn't make the panel redraw."
+        }
+      },
+      "calendar_colors": {
+        "title": "Calendar colours",
+        "description": "Pick a colour for each calendar's bubbles. Outline draws an outlined bubble with coloured text. Purple and orange aren't inks on the panel, so it mixes them (they look speckled up close).",
+        "data": {
+          "holiday_color": "Holidays"
         }
       }
     },
@@ -256,6 +263,24 @@
       "options": {
         "year": "Year",
         "three_months": "Three months"
+      }
+    },
+    "cal_color": {
+      "options": {
+        "blue": "Blue",
+        "green": "Green",
+        "red": "Red",
+        "yellow": "Yellow",
+        "black": "Black",
+        "purple": "Purple (mixed)",
+        "orange": "Orange (mixed)",
+        "blue_outline": "Blue outline",
+        "green_outline": "Green outline",
+        "red_outline": "Red outline",
+        "yellow_outline": "Yellow outline",
+        "black_outline": "Black outline",
+        "purple_outline": "Purple (mixed) outline",
+        "orange_outline": "Orange (mixed) outline"
       }
     }
   },
@@ -417,6 +442,14 @@
         "private_calendars": {
           "name": "Private calendars",
           "description": "Events from these calendars show only as 'Sam busy' (the calendar's name)."
+        },
+        "colors": {
+          "name": "Colours",
+          "description": "Colour for each calendar, e.g. calendar.sage: purple. Add _outline for an outlined bubble (green_outline)."
+        },
+        "holiday_color": {
+          "name": "Holiday colour",
+          "description": "How holidays are drawn, e.g. blue or red_outline."
         }
       }
     }

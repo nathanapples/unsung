@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Pick each calendar's colour, and the holidays' colour, in the calendar page settings (a second page after picking calendars). Blue, green, red, yellow, black, purple or orange, each filled or outlined.
+- The Show calendar action takes the same `colors` and `holiday_color`.
+
 ## 0.7.0
 
 - New light look for the calendar page: every event is a bubble in its calendar's colour, one line each, with smaller text so most names fit.

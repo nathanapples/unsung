@@ -13,8 +13,21 @@ from .const import PANEL_LONG, PANEL_SHORT
 
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 RED, BLUE, YELLOW, GREEN = (205, 30, 30), (0, 72, 170), (245, 200, 0), (0, 125, 60)
-# One ink per calendar, in the order the calendars are picked (the panel's six inks).
-CAL_COLORS = [BLUE, GREEN, RED, YELLOW, BLACK]
+PURPLE, ORANGE = (110, 40, 150), (235, 110, 0)  # not inks: the panel mixes these from its inks
+# Styles a calendar (or the holidays) can be drawn in: colour, and filled or outlined bubble.
+COLORS = {"blue": BLUE, "green": GREEN, "red": RED, "yellow": YELLOW, "black": BLACK,
+          "purple": PURPLE, "orange": ORANGE}
+STYLES = list(COLORS) + [f"{c}_outline" for c in COLORS]
+# Default style per calendar, in the order the calendars are picked.
+DEFAULT_STYLES = ["blue", "green", "red", "yellow", "black", "purple", "orange"]
+CAL_COLORS = [COLORS[c] for c in DEFAULT_STYLES]
+
+
+def style(name: str | None, fallback: str = "blue") -> tuple[tuple, bool]:
+    """'green_outline' -> (green, True)."""
+    name = name if name in STYLES else fallback
+    base, _, outline = name.partition("_")
+    return COLORS[base], bool(outline)
 _FONT_DIR = os.path.join(os.path.dirname(__file__), "fonts")
 _WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
@@ -24,6 +37,7 @@ class Item:
     text: str
     color: tuple = BLUE
     time: str | None = None  # "6p", "5:30p" for timed events
+    outline: bool = False
 
 
 @dataclass
@@ -32,6 +46,8 @@ class Band:
     end: dt.date  # inclusive
     label: str
     color: tuple = GREEN
+    outline: bool = False
+    order: int = 0  # which calendar it came from
 
 
 @dataclass
@@ -39,7 +55,9 @@ class CalendarData:
     items: dict[dt.date, list[Item]] = field(default_factory=dict)
     bands: list[Band] = field(default_factory=list)
     holidays: dict[dt.date, str] = field(default_factory=dict)
-    legend: list[tuple[str, tuple]] = field(default_factory=list)  # (calendar name, colour)
+    legend: list[tuple] = field(default_factory=list)  # (calendar name, colour[, outline])
+    holiday_color: tuple = RED
+    holiday_outline: bool = True
 
 
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
@@ -78,7 +96,7 @@ def _pill(d, box, text, font, color, *, outline=False, pad=0.0) -> None:
     x0, y0, x1, y1 = box
     r = (y1 - y0) / 3
     if outline:
-        d.rounded_rectangle(box, radius=r, outline=color, width=max(2, round((y1 - y0) / 12)))
+        d.rounded_rectangle(box, radius=r, fill=WHITE, outline=color, width=max(2, round((y1 - y0) / 12)))
         ink = color
     else:
         d.rounded_rectangle(box, radius=r, fill=color)
@@ -109,9 +127,9 @@ def render(
 
     # Legend across the top: one pill per calendar, plus holidays.
     top = M
-    legend = [(n, c, False) for n, c in data.legend]
+    legend = [(e[0], e[1], e[2] if len(e) > 2 else False) for e in data.legend]
     if data.holidays and legend:
-        legend.append(("Holidays", RED, True))
+        legend.append(("Holidays", data.holiday_color, data.holiday_outline))
     if legend:
         f_leg = _font("Medium", 20 * min(s, 1.3))
         lh = 34 * min(s, 1.3)
@@ -185,8 +203,8 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
 
     def entries(day) -> list[tuple[str, tuple, bool]]:
-        out = [(data.holidays[day], RED, True)] if day in data.holidays else []
-        return out + [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, False)
+        out = [(data.holidays[day], data.holiday_color, data.holiday_outline)] if day in data.holidays else []
+        return out + [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, it.outline)
                       for it in data.items.get(day, [])]
 
     plans = []
@@ -227,7 +245,7 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             if li >= slots:
                 continue
             box = (x0 + a * cw + 3, ry + li * row, x0 + (b + 1) * cw - 3, ry + li * row + ph)
-            _pill(d, box, band.label, f_ev, band.color, pad=pad)
+            _pill(d, box, band.label, f_ev, band.color, outline=band.outline, pad=pad)
         for di, day in enumerate(week):
             if day.month != month:
                 continue

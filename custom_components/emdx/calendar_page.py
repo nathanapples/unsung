@@ -12,7 +12,9 @@ from homeassistant.helpers.start import async_at_started
 
 from .calendar_view import async_render_page
 from .const import (
+    CONF_CAL_COLORS,
     CONF_CAL_ENABLED,
+    CONF_HOLIDAY_COLOR,
     CONF_CAL_HOURS,
     CONF_CALENDARS,
     CONF_HOLIDAY_CALENDAR,
@@ -33,6 +35,8 @@ def page_config(options: dict[str, Any]) -> dict[str, Any] | None:
         "private_calendars": list(options.get(CONF_PRIVATE_CALENDARS) or []),
         "holiday_calendar": options.get(CONF_HOLIDAY_CALENDAR) or None,
         "view": options.get(CONF_VIEW, "year"),
+        "colors": dict(options.get(CONF_CAL_COLORS) or {}),
+        "holiday_color": options.get(CONF_HOLIDAY_COLOR) or "red_outline",
     }
 
 

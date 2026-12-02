@@ -40,4 +40,6 @@ CONF_PRIVATE_CALENDARS = "private_calendars"
 CONF_HOLIDAY_CALENDAR = "holiday_calendar"
 CONF_VIEW = "view"
 CONF_CAL_HOURS = "calendar_hours"
+CONF_CAL_COLORS = "calendar_colors"
+CONF_HOLIDAY_COLOR = "holiday_color"
 DEFAULT_CAL_HOURS = 6

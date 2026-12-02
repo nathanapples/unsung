@@ -102,6 +102,16 @@ show_calendar:
       selector:
         entity:
           domain: calendar
+    colors:
+      example: '{"calendar.sage": "purple", "calendar.kirks_grocery": "green_outline"}'
+      selector:
+        object:
+    holiday_color:
+      default: red_outline
+      selector:
+        select:
+          translation_key: cal_color
+          options: [blue, green, red, yellow, black, purple, orange, blue_outline, green_outline, red_outline, yellow_outline, black_outline, purple_outline, orange_outline]
     include_observances:
       default: false
       selector:
