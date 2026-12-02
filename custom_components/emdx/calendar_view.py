@@ -80,6 +80,42 @@ async def _get_events(hass: HomeAssistant, entity_ids: list[str], first: dt.date
     return {eid: (resp or {}).get(eid, {}).get("events", []) for eid in entity_ids}
 
 
+def _days(ev: dict) -> list[dt.date]:
+    """Every day an event touches."""
+    start, stop = _parse(ev["start"]), _parse(ev["end"])
+    if isinstance(start, dt.datetime):
+        first = start.date()
+        last = stop.date() if isinstance(stop, dt.datetime) else first
+        if isinstance(stop, dt.datetime) and stop.time() == dt.time(0, 0) and last > first:
+            last -= dt.timedelta(days=1)
+    else:
+        first = start
+        last = (stop - dt.timedelta(days=1)) if not isinstance(stop, dt.datetime) else start
+    last = max(first, last)
+    return [first + dt.timedelta(days=i) for i in range((last - first).days + 1)]
+
+
+async def _get_weather(hass: HomeAssistant, entity_id: str, today: dt.date) -> dict:
+    """The next 7 days' forecast: day -> (condition, high, low)."""
+    try:
+        resp = await hass.services.async_call(
+            "weather", "get_forecasts", {"type": "daily"}, target={"entity_id": entity_id},
+            blocking=True, return_response=True,
+        )
+    except HomeAssistantError as err:
+        _LOGGER.warning("No weather forecast from %s: %s", entity_id, err)
+        return {}
+    out: dict[dt.date, tuple] = {}
+    for f in (resp or {}).get(entity_id, {}).get("forecast", []):
+        when = dt_util.parse_datetime(str(f.get("datetime", "")))
+        if when is None:
+            continue
+        day = dt_util.as_local(when).date()
+        if today <= day < today + dt.timedelta(days=7) and day not in out:
+            out[day] = (f.get("condition") or "", f.get("temperature"), f.get("templow"))
+    return out
+
+
 async def async_build_data(
     hass: HomeAssistant, cfg: dict[str, Any], today: dt.date
 ) -> tuple[CalendarData, dt.date, int]:
@@ -92,8 +128,29 @@ async def async_build_data(
     data.holiday_color, data.holiday_outline = style(cfg.get("holiday_color"), "red_outline")
     colors = cfg.get("colors") or {}
 
-    wanted = list(dict.fromkeys(calendars + ([holiday_cal] if holiday_cal else [])))
+    day_cals = list(dict.fromkeys(cfg.get("day_calendars") or []))
+    dot_cals = list(dict.fromkeys(cfg.get("dot_calendars") or []))
+    day_colors = cfg.get("day_colors") or {}
+    dot_colors = cfg.get("dot_colors") or {}
+    wanted = list(dict.fromkeys(calendars + day_cals + dot_cals + ([holiday_cal] if holiday_cal else [])))
     events = await _get_events(hass, wanted, first, end)
+
+    # Calendars that colour the day number, and calendars that add a dot beside it.
+    for index, entity_id in enumerate(day_cals):
+        color, _ = style(day_colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
+        for ev in events.get(entity_id, []):
+            for day in _days(ev):
+                data.day_colors.setdefault(day, color)
+        data.legend.append((calendar_name(hass, entity_id), color, False))
+    for index, entity_id in enumerate(dot_cals):
+        color, _ = style(dot_colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
+        for ev in events.get(entity_id, []):
+            for day in _days(ev):
+                if color not in data.dots.setdefault(day, []):
+                    data.dots[day].append(color)
+        data.legend.append((calendar_name(hass, entity_id), color, False))
+    if cfg.get("weather"):
+        data.weather = await _get_weather(hass, cfg["weather"], today)
 
     if holiday_cal:
         for ev in events.get(holiday_cal, []):
@@ -110,8 +167,7 @@ async def async_build_data(
     for index, entity_id in enumerate(shown):
         color, outline = style(colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
         name = calendar_name(hass, entity_id)
-        if len(shown) > 1:
-            data.legend.append((name, color, outline))
+        data.legend.append((name, color, outline))
         for ev in events.get(entity_id, []):
             title = ev.get("summary") or ""
             if entity_id in private:
@@ -172,6 +228,11 @@ async def async_build_data(
         else:
             unique[key] = band
     data.bands = sorted(unique.values(), key=lambda b: (b.start, b.end))
+    # Legend: the event calendars first, then day-colour and dot calendars; only when it helps.
+    extra, data.legend = data.legend[: len(day_cals) + len(dot_cals)], data.legend[len(day_cals) + len(dot_cals):]
+    data.legend += extra
+    if len(data.legend) < 2:
+        data.legend = []
     return data, first, months
 
 

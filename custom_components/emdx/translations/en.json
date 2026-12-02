@@ -370,14 +370,20 @@
             "holiday_calendar": "Holiday calendar",
             "view": "View",
             "hours": "Send a new page every",
-            "private_calendars": "Show as busy only"
+            "private_calendars": "Show as busy only",
+            "day_calendars": "Colour the day number",
+            "dot_calendars": "Dots beside the day number",
+            "weather": "Weather forecast"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
             "holiday_calendar": "Optional. Its holidays sit at the top of their day, e.g. Holidays in United States.",
             "view": "It moves on to the new month or year by itself.",
             "hours": "The page is only sent when something changed, so the panel doesn't redraw for nothing.",
-            "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles."
+            "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles.",
+            "day_calendars": "Optional. Days with an event in these calendars get their number in the calendar's colour (e.g. the days Sage is at Dad's). Their events aren't drawn as bubbles unless the calendar is also picked above.",
+            "dot_calendars": "Optional. Days with an event in these calendars get a small dot in the calendar's colour, right of the number.",
+            "weather": "Optional. The next 7 days' forecast, small, left of the day number."
           }
         },
         "reconfigure": {
@@ -387,19 +393,25 @@
             "holiday_calendar": "Holiday calendar",
             "view": "View",
             "hours": "Send a new page every",
-            "private_calendars": "Show as busy only"
+            "private_calendars": "Show as busy only",
+            "day_calendars": "Colour the day number",
+            "dot_calendars": "Dots beside the day number",
+            "weather": "Weather forecast"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
             "holiday_calendar": "Optional. Its holidays sit at the top of their day, e.g. Holidays in United States.",
             "view": "It moves on to the new month or year by itself.",
             "hours": "The page is only sent when something changed, so the panel doesn't redraw for nothing.",
-            "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles."
+            "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles.",
+            "day_calendars": "Optional. Days with an event in these calendars get their number in the calendar's colour (e.g. the days Sage is at Dad's). Their events aren't drawn as bubbles unless the calendar is also picked above.",
+            "dot_calendars": "Optional. Days with an event in these calendars get a small dot in the calendar's colour, right of the number.",
+            "weather": "Optional. The next 7 days' forecast, small, left of the day number."
           }
         },
         "colors": {
           "title": "Colours",
-          "description": "A colour for each calendar's events (the suggestions are fine, just press Submit). Outline draws an outlined bubble with coloured text. Purple and orange aren't panel inks, so the panel mixes them; they look speckled up close.",
+          "description": "A colour for each calendar (the suggestions are fine, just press Submit). Outline draws an outlined bubble with coloured text. Purple and orange aren't panel inks, so the panel mixes them; they look speckled up close.",
           "data": {
             "holiday_color": "Holidays"
           }

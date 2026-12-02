@@ -60,6 +60,9 @@ class CalendarData:
     legend: list[tuple] = field(default_factory=list)  # (calendar name, colour[, outline])
     holiday_color: tuple = RED
     holiday_outline: bool = True
+    day_colors: dict[dt.date, tuple] = field(default_factory=dict)  # day number in this colour
+    dots: dict[dt.date, list[tuple]] = field(default_factory=dict)  # coloured dots beside the number
+    weather: dict[dt.date, tuple[str, float | None, float | None]] = field(default_factory=dict)
 
 
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
@@ -182,6 +185,63 @@ def render(
     return out.getvalue()
 
 
+def _weather(d, right: float, cy: float, h: float, left_limit: float, forecast) -> None:
+    """A tiny icon and the high temperature, ending at `right`."""
+    condition, high, _low = forecast
+    f = _font("Bold", h * 0.42)
+    temp = f"{round(high)}°" if isinstance(high, (int, float)) else ""
+    tw = d.textlength(temp, font=f) if temp else 0
+    size = h * 0.55
+    x = right - tw - h * 0.08
+    if temp and x > left_limit:
+        d.text((right - h * 0.08, cy), temp, font=f, fill=BLACK, anchor="rm")
+    else:
+        x = right
+    ix = x - size * 0.7
+    if ix - size / 2 < left_limit:
+        return
+    _icon(d, ix, cy, size, condition)
+
+
+def _icon(d, cx: float, cy: float, size: float, condition: str) -> None:
+    r = size / 2
+    lw = max(1, round(size / 9))
+
+    def sun(x, y, rr):
+        d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=YELLOW, outline=BLACK, width=max(1, lw - 1))
+
+    def cloud(x, y, rr, fill=WHITE):
+        d.ellipse([x - rr, y - rr * 0.35, x + rr * 0.2, y + rr * 0.55], fill=fill, outline=BLACK, width=lw)
+        d.ellipse([x - rr * 0.45, y - rr * 0.8, x + rr * 0.55, y + rr * 0.3], fill=fill, outline=BLACK, width=lw)
+        d.ellipse([x - rr * 0.1, y - rr * 0.3, x + rr, y + rr * 0.55], fill=fill, outline=BLACK, width=lw)
+        d.rectangle([x - rr * 0.55, y + rr * 0.05, x + rr * 0.55, y + rr * 0.5], fill=fill)
+        d.line([x - rr * 0.6, y + rr * 0.55, x + rr * 0.6, y + rr * 0.55], fill=BLACK, width=lw)
+
+    c = condition or ""
+    if c in ("sunny", "clear-night", "exceptional"):
+        sun(cx, cy, r * 0.75)
+    elif c == "partlycloudy":
+        sun(cx + r * 0.3, cy - r * 0.3, r * 0.5)
+        cloud(cx - r * 0.1, cy + r * 0.15, r * 0.8)
+    elif c in ("rainy", "pouring", "lightning-rainy"):
+        cloud(cx, cy - r * 0.25, r * 0.85)
+        for k in (-0.4, 0, 0.4):
+            d.line([cx + r * k, cy + r * 0.45, cx + r * (k - 0.15), cy + r * 0.95], fill=BLUE, width=lw + 1)
+    elif c in ("snowy", "snowy-rainy", "hail"):
+        cloud(cx, cy - r * 0.25, r * 0.85)
+        for k in (-0.45, 0, 0.45):
+            d.ellipse([cx + r * k - lw, cy + r * 0.7 - lw, cx + r * k + lw, cy + r * 0.7 + lw], fill=BLUE)
+    elif c == "lightning":
+        cloud(cx, cy - r * 0.25, r * 0.85)
+        d.polygon([(cx, cy + r * 0.3), (cx - r * 0.3, cy + r * 0.75), (cx, cy + r * 0.7), (cx - r * 0.15, cy + r)],
+                  fill=YELLOW, outline=BLACK)
+    elif c in ("fog", "windy", "windy-variant"):
+        for k in (-0.45, 0, 0.45):
+            d.line([cx - r, cy + r * k, cx + r * (0.6 if k else 1), cy + r * k], fill=BLACK, width=lw)
+    else:  # cloudy and anything unknown
+        cloud(cx, cy, r)
+
+
 def _lanes(week: list[dt.date], month: int, bands: list[Band], first: list[Band] = ()) -> list[tuple[int, int, int, Band]]:
     """Multi-day bands in this week as (lane, first column, last column, band), stacked like
     a phone calendar: `first` (the holidays) on top, then longer and earlier bands."""
@@ -220,7 +280,7 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
         d.text((x0 + 2, y0 - (6 if s < 1.2 else 4) * s), title, font=f_month, fill=BLUE)
         for i, wd in enumerate(_WEEKDAYS):
             d.text((x0 + i * cw + cw / 2, y0 + (43 if s < 1.2 else 34) * s), wd, font=f_wd, anchor="mm",
-                   fill=RED if i in (0, 6) else BLACK)
+                   fill=BLACK)
     gtop = y0 + (54 if s < 1.2 else 41) * s
     numh = (22 if s < 1.2 else 16) * s + 4
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
@@ -256,11 +316,11 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
         k = room / sum(flex) if sum(flex) else 0
         heights = [floor + f * k for f in flex]
 
-    line_w = max(1, round(s))
+    line_w = max(2, round(s))
     cy = gtop
     for week, (segs, used, _need), rh in zip(weeks, plans, heights):
-        d.line([x0, cy, x0 + bw, cy], fill=BLACK, width=max(2, round(1.5 * s)))
-        for i in range(1, 7):
+        d.line([x0, cy, x0 + bw, cy], fill=BLACK, width=line_w)
+        for i in range(0, 8):
             d.line([x0 + i * cw, cy, x0 + i * cw, cy + rh], fill=BLACK, width=line_w)
         slots = max(int((rh - numh - 4) // row), 0)
         ry = cy + numh
@@ -274,15 +334,25 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             if day.month != month:
                 continue
             cx = x0 + di * cw
-            hol = day in data.holidays
             num_xy = (cx + cw / 2, cy + numh / 2 + 1)
             if day == today:
                 r = numh * 0.46
                 d.ellipse([num_xy[0] - r * 1.15, num_xy[1] - r, num_xy[0] + r * 1.15, num_xy[1] + r], fill=BLUE)
                 d.text(num_xy, str(day.day), font=f_num, anchor="mm", fill=WHITE)
             else:
-                d.text(num_xy, str(day.day), font=f_num, anchor="mm",
-                       fill=RED if (di in (0, 6) or hol) else BLACK)
+                d.text(num_xy, str(day.day), font=f_num, anchor="mm", fill=data.day_colors.get(day, BLACK))
+            half = d.textlength(str(day.day), font=f_num) / 2 + numh * 0.18
+            if day == today:
+                half = max(half, numh * 0.46 * 1.15 + numh * 0.12)
+            # Dots for the dot calendars, right of the number.
+            rdot = numh * 0.14
+            for k, color in enumerate(data.dots.get(day, [])[:4]):
+                dx = num_xy[0] + half + rdot + k * rdot * 2.6
+                if dx + rdot < cx + cw - 2:
+                    d.ellipse([dx - rdot, num_xy[1] - rdot, dx + rdot, num_xy[1] + rdot], fill=color)
+            # The next 7 days' weather, small, left of the number.
+            if day in data.weather:
+                _weather(d, num_xy[0] - half, num_xy[1], numh, cx + 3, data.weather[day])
             items = entries(day)
             # Events go under the lowest band lane in use on this day.
             hidden_bands = sum(1 for li, a, b, _ in segs if a <= di <= b and li >= slots)
@@ -301,5 +371,5 @@ def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=F
             elif more:
                 d.text((cx + cw - 4, cy + 3), f"+{more}", font=_font("Bold", ev), fill=BLUE, anchor="ra")
         cy += rh
-    d.line([x0, cy, x0 + bw, cy], fill=BLACK, width=max(2, round(1.5 * s)))
+    d.line([x0, cy, x0 + bw, cy], fill=BLACK, width=line_w)
     return None

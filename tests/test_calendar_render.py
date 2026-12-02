@@ -146,3 +146,28 @@ def test_shared_event_keeps_both_colours() -> None:
                         bands=[Band(dt.date(2026, 5, 6), dt.date(2026, 5, 8), "Trip", RED, also=[(YELLOW, False)])])
     assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 1),
                   portrait=True, show_times=False)
+
+
+async def test_day_colours_dots_and_weather(hass: HomeAssistant, fake_calendars) -> None:
+    from homeassistant.core import SupportsResponse
+
+    from custom_components.emdx.calendar_render import BLUE, GREEN, YELLOW
+
+    async def forecasts(call):
+        return {"weather.home": {"forecast": [
+            {"datetime": f"2026-05-{d:02d}T18:00:00+00:00", "condition": "rainy", "temperature": 60 + d, "templow": 40}
+            for d in range(1, 12)]}}
+
+    hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
+    cfg = {"calendars": ["calendar.home"], "view": "three_months", "start": dt.date(2026, 5, 1),
+           "day_calendars": ["calendar.kid"], "day_colors": {"calendar.kid": "yellow"},
+           "dot_calendars": ["calendar.home", "calendar.kid"], "dot_colors": {"calendar.home": "green", "calendar.kid": "blue"},
+           "weather": "weather.home"}
+    data, _, _ = await calendar_view.async_build_data(hass, cfg, dt.date(2026, 5, 3))
+    assert data.day_colors == {dt.date(2026, 5, 4): YELLOW}
+    assert data.dots[dt.date(2026, 5, 4)] == [GREEN, BLUE]
+    assert data.dots[dt.date(2026, 5, 16)] == [GREEN]  # every day of a multi-day event
+    assert sorted(data.weather) == [dt.date(2026, 5, 3) + dt.timedelta(days=i) for i in range(7)]
+    assert data.weather[dt.date(2026, 5, 3)] == ("rainy", 63, 40)
+    assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 3),
+                  portrait=True, show_times=False)

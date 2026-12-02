@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Calendar page: day numbers are black (no more red weekends or holidays), each month has a full outside border, and week lines are the same thickness as day lines.
+- New calendar settings: **Colour the day number** (pick calendars and a colour each), **Dots beside the day number** (pick calendars and a colour each), and a small **7-day weather forecast** left of the day number.
+
 ## 0.10.0
 
 - **Calendar is back inside Unsung**, as **Add calendar** under each panel on the integration page (one install, one link). Same screens as before: calendars, holiday calendar, view, how often, busy-only calendars, then a colour per calendar. Each calendar page gets its own device under the panel with Update calendar, Sent and Preview. The separate Unsung Calendar integration isn't needed.

@@ -18,11 +18,16 @@ from .calendar_view import async_render_page
 from .const import (
     CONF_CALENDARS,
     CONF_COLORS,
+    CONF_DAY_CALENDARS,
+    CONF_DAY_COLORS,
+    CONF_DOT_CALENDARS,
+    CONF_DOT_COLORS,
     CONF_HOLIDAY_CALENDAR,
     CONF_HOLIDAY_COLOR,
     CONF_HOURS,
     CONF_PRIVATE_CALENDARS,
     CONF_VIEW,
+    CONF_WEATHER,
     DEFAULT_HOLIDAY_COLOR,
     DEFAULT_HOURS,
     DEFAULT_VIEW,
@@ -89,6 +94,11 @@ class CalendarPage:
                 "view": cfg.get(CONF_VIEW, DEFAULT_VIEW),
                 "colors": dict(cfg.get(CONF_COLORS) or {}),
                 "holiday_color": cfg.get(CONF_HOLIDAY_COLOR) or DEFAULT_HOLIDAY_COLOR,
+                "day_calendars": list(cfg.get(CONF_DAY_CALENDARS) or []),
+                "day_colors": dict(cfg.get(CONF_DAY_COLORS) or {}),
+                "dot_calendars": list(cfg.get(CONF_DOT_CALENDARS) or []),
+                "dot_colors": dict(cfg.get(CONF_DOT_COLORS) or {}),
+                "weather": cfg.get(CONF_WEATHER) or None,
             }
             png = await async_render_page(self.hass, page_cfg, portrait=bool(self.coord.data.portrait))
             self.png, self.drawn = png, dt_util.utcnow()

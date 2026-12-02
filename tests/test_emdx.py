@@ -338,24 +338,39 @@ async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, f
     hass.states.async_set("calendar.kid", "off", {"friendly_name": "Sage"})
     result = await hass.config_entries.subentries.async_init((entry.entry_id, "calendar"), context={"source": SUB_USER})
     assert result["step_id"] == "user"
+    hass.states.async_set("calendar.trips", "off", {"friendly_name": "Trips"})
+    weather_calls = []
+
+    async def forecasts(call):
+        weather_calls.append(call.data)
+        return {"weather.home": {"forecast": [
+            {"datetime": "2026-05-01T12:00:00+00:00", "condition": "sunny", "temperature": 70, "templow": 50}]}}
+
+    from homeassistant.core import SupportsResponse
+    hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
         "calendars": ["calendar.home", "calendar.kid"], "holiday_calendar": "calendar.holidays",
-        "view": "three_months", "hours": 6})
+        "view": "three_months", "hours": 6, "day_calendars": ["calendar.kid"], "dot_calendars": ["calendar.trips"],
+        "weather": "weather.home"})
     assert result["step_id"] == "colors"
-    assert [str(k) for k in result["data_schema"].schema] == ["Nathan", "Sage", "holiday_color"]
+    assert [str(k) for k in result["data_schema"].schema] == [
+        "Nathan", "Sage", "holiday_color", "Sage · day colour", "Trips · dots"]
     result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
-        "Nathan": "red", "Sage": "purple", "holiday_color": "blue"})
+        "Nathan": "red", "Sage": "purple", "holiday_color": "blue", "Sage · day colour": "yellow",
+        "Trips · dots": "green"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     entry = hass.config_entries.async_get_entry(entry.entry_id)
     (sub,) = entry.subentries.values()
     assert sub.title == "Calendar (3 months)"
     assert sub.data["colors"] == {"calendar.home": "red", "calendar.kid": "purple"}
+    assert sub.data["day_colors"] == {"calendar.kid": "yellow"} and sub.data["dot_colors"] == {"calendar.trips": "green"}
 
     sent_before = len(panel.download_urls)
     async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=3))
     await hass.async_block_till_done()
     assert len(panel.download_urls) == sent_before + 1
+    assert weather_calls and weather_calls[0]["type"] == "daily"
 
     ents = [e for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
             if e.config_subentry_id == sub.subentry_id]
