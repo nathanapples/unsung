@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Shared events now show a small dot in each other calendar's colour instead of a slanted end.
+
 ## 0.8.2
 
 - An event on several calendars (the same name on the same day) is drawn once, in its first calendar's colour with a slanted end in each other calendar's colour.

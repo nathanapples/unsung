@@ -95,7 +95,7 @@ def _ink(color: tuple) -> tuple:
 
 
 def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None:
-    """A rounded bubble. Events on several calendars get a slanted end in each other colour."""
+    """A rounded bubble. Events on several calendars get a dot in each other calendar's colour."""
     x0, y0, x1, y1 = box
     h = y1 - y0
     r = h / 3
@@ -107,24 +107,17 @@ def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None
         d.rounded_rectangle(box, radius=r, fill=color)
         ink = _ink(color)
     end = x1
-    if also:
-        tab = min(h * 1.5, (x1 - x0) / (len(also) + 2))
-        for i, (c, _o) in enumerate(reversed(also)):
-            right = x1 - i * tab
-            left = right - tab
-            # slanted left edge like a tag; the last one keeps the bubble's rounded end
-            if i == 0:
-                d.rounded_rectangle((left, y0, x1, y1), radius=r, fill=c)
-                d.rectangle((left, y0, left + r, y1), fill=c)
-            else:
-                d.rectangle((left, y0, right, y1), fill=c)
-            d.polygon([(left, y0), (left + h * 0.35, y0), (left, y1)], fill=color if not outline else WHITE)
-            if outline:
-                d.line([(left, y0 + line / 2), (left + h * 0.35, y0 + line / 2)], fill=color, width=line)
-                d.line([(left, y1 - line / 2), (left + 1, y1 - line / 2)], fill=color, width=line)
-        end = x1 - len(also) * tab
+    # Each other calendar it's on: a round dot of that colour at the right end.
+    rad = h * 0.3
+    for i, (c, o) in enumerate(reversed(list(also))):
+        cx, cy = x1 - h * 0.5 - i * h * 0.75, (y0 + y1) / 2
+        ring = rad + max(2, h / 10)
+        d.ellipse((cx - ring, cy - ring, cx + ring, cy + ring), fill=WHITE)
+        d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=WHITE if o else c, outline=c,
+                  width=max(2, round(h / 10)) if o else 0)
+        end = cx - ring - 2
     if text:
-        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - 2 * pad + pad / 2), font=font,
+        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - pad - (0 if end < x1 else pad)), font=font,
                fill=ink, anchor="lm")
 
 

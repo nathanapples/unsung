@@ -89,7 +89,7 @@ Configure → Calendar page**.
 Titles are shown exactly as you named them in your calendar, one event per line in a coloured
 bubble like a phone calendar (very long names end in "…"). Events lasting several days (all-day
 or timed, like a weekend away) are drawn as bars across the days, stacked when they overlap.
-An event on two people's calendars is drawn once, with both calendars' colours. Busy weeks and months get more room.
+An event on two people's calendars is drawn once, with a dot in the other calendar's colour. Busy weeks and months get more room.
 
 The same page can be drawn on demand with the action `emdx.show_calendar`, which takes the same
 settings plus optional `labels` rules (text to look for → label; an empty label hides the event).
