@@ -9,7 +9,14 @@ from urllib.parse import urlparse
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    OptionsFlow,
+    SubentryFlowResult,
+)
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 from homeassistant.helpers import selector
@@ -28,6 +35,7 @@ from .const import (
     DEFAULT_AUTO_WAKE,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    SUBENTRY_CALENDAR,
 )
 if TYPE_CHECKING:
     from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -178,6 +186,14 @@ class EMDXConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return EMDXOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        """Shows an "Add calendar" button under each panel."""
+        from .calendar_flow import CalendarSubentryFlow
+
+        return {SUBENTRY_CALENDAR: CalendarSubentryFlow}
 
 
 class EMDXOptionsFlow(OptionsFlow):

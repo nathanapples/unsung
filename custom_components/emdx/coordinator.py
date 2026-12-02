@@ -95,6 +95,7 @@ class EMDXCoordinator(DataUpdateCoordinator[PanelState]):
         self.pin: str = entry.data[CONF_PIN]
         self.mac: str | None = entry.data.get(CONF_MAC)
         self.token: str = entry.data[CONF_TOKEN]
+        self.calendar_pages: dict = {}  # subentry id -> CalendarPage
         self._lock = asyncio.Lock()
         self.storage_dir = hass.config.path(DOMAIN, entry.entry_id)
         self.contents: dict[str, Content] = {}

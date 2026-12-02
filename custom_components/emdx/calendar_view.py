@@ -1,0 +1,188 @@
+"""Read Home Assistant calendar events and draw a year or three-month page.
+
+Event titles are shown exactly as named in the calendar; the only privacy setting is per
+calendar (busy-only calendars show "<first name> busy").
+"""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from typing import Any
+
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+
+from .calendar_render import DEFAULT_STYLES, Band, CalendarData, Item, render, short_time, style
+
+_LOGGER = logging.getLogger(__name__)
+
+VIEWS = ["three_months", "year"]
+
+
+def _relabel(title: str, rules: dict[str, str | None]) -> str | None:
+    """Optional explicit rules: first match wins, empty label hides."""
+    low = title.lower()
+    for match, label in rules.items():
+        if match.lower() in low:
+            return label or None
+    return title
+
+
+def _share(kept: Item | Band, other: Item | Band) -> None:
+    """Add another calendar's colour to an event shown once."""
+    look = (other.color, other.outline)
+    if look != (kept.color, kept.outline) and look not in kept.also:
+        kept.also.append(look)
+
+
+def _parse(value: str) -> dt.date | dt.datetime:
+    if len(value) <= 10:
+        return dt.date.fromisoformat(value)
+    parsed = dt_util.parse_datetime(value)
+    if parsed is None:
+        raise ValueError(value)
+    return dt_util.as_local(parsed)
+
+
+def window(view: str, start: dt.date | None, today: dt.date) -> tuple[dt.date, dt.date, int]:
+    """First day shown, day after the last day shown, number of months."""
+    if view == "year":
+        year = start.year if start else today.year
+        return dt.date(year, 1, 1), dt.date(year + 1, 1, 1), 12
+    first = (start or today).replace(day=1)
+    y, m = first.year, first.month + 3
+    if m > 12:
+        y, m = y + 1, m - 12
+    return first, dt.date(y, m, 1), 3
+
+
+def calendar_name(hass: HomeAssistant, entity_id: str) -> str:
+    state = hass.states.get(entity_id)
+    name = state.attributes.get("friendly_name") if state else None
+    return (name or entity_id.split(".", 1)[1].replace("_", " ").title()).strip()
+
+
+async def _get_events(hass: HomeAssistant, entity_ids: list[str], first: dt.date, end: dt.date) -> dict[str, list]:
+    tz = dt_util.get_default_time_zone()
+    resp = await hass.services.async_call(
+        "calendar",
+        "get_events",
+        {
+            "start_date_time": dt.datetime.combine(first, dt.time(), tz).isoformat(),
+            "end_date_time": dt.datetime.combine(end, dt.time(), tz).isoformat(),
+        },
+        target={"entity_id": entity_ids},
+        blocking=True,
+        return_response=True,
+    )
+    return {eid: (resp or {}).get(eid, {}).get("events", []) for eid in entity_ids}
+
+
+async def async_build_data(
+    hass: HomeAssistant, cfg: dict[str, Any], today: dt.date
+) -> tuple[CalendarData, dt.date, int]:
+    first, end, months = window(cfg.get("view", "year"), cfg.get("start"), today)
+    rules = cfg.get("labels") or {}
+    private = set(cfg.get("private_calendars") or [])
+    calendars = list(dict.fromkeys(cfg["calendars"]))
+    holiday_cal = cfg.get("holiday_calendar")
+    data = CalendarData()
+    data.holiday_color, data.holiday_outline = style(cfg.get("holiday_color"), "red_outline")
+    colors = cfg.get("colors") or {}
+
+    wanted = list(dict.fromkeys(calendars + ([holiday_cal] if holiday_cal else [])))
+    events = await _get_events(hass, wanted, first, end)
+
+    if holiday_cal:
+        for ev in events.get(holiday_cal, []):
+            desc = (ev.get("description") or "").lower()
+            if not cfg.get("include_observances") and desc.startswith("observance"):
+                continue
+            start = _parse(ev["start"])
+            day = start.date() if isinstance(start, dt.datetime) else start
+            data.holidays.setdefault(day, (ev.get("summary") or "Holiday").strip())
+
+    shown = [c for c in calendars if c != holiday_cal]
+    timed: list[tuple[dt.date, str, int, Item]] = []
+    bands: list[Band] = []
+    for index, entity_id in enumerate(shown):
+        color, outline = style(colors.get(entity_id), DEFAULT_STYLES[index % len(DEFAULT_STYLES)])
+        name = calendar_name(hass, entity_id)
+        if len(shown) > 1:
+            data.legend.append((name, color, outline))
+        for ev in events.get(entity_id, []):
+            title = ev.get("summary") or ""
+            if entity_id in private:
+                label: str | None = f"{name.split()[0]} busy"
+            else:
+                label = _relabel(title.strip(), rules)
+            if not label:
+                continue
+            start, stop = _parse(ev["start"]), _parse(ev["end"])
+            if not isinstance(start, dt.datetime):
+                last = stop - dt.timedelta(days=1) if not isinstance(stop, dt.datetime) else start
+                if cfg.get("multi_day_as_bands", True) and last > start:
+                    bands.append(Band(start, last, label, color, outline, index))
+                    continue
+                day = start
+                while day <= last:
+                    timed.append((day, "", index, Item(label, color, outline=outline)))
+                    day += dt.timedelta(days=1)
+            else:
+                # A timed event that runs into later days (a weekend away) is a band too.
+                last = stop.date() if isinstance(stop, dt.datetime) else start.date()
+                if isinstance(stop, dt.datetime) and stop.time() == dt.time(0, 0):
+                    last -= dt.timedelta(days=1)
+                if cfg.get("multi_day_as_bands", True) and last > start.date():
+                    bands.append(Band(start.date(), last, label, color, outline, index))
+                    continue
+                timed.append((start.date(), start.strftime("%H:%M"), index,
+                              Item(label, color, short_time(start.time()), outline)))
+
+    # All calendars together: all-day items first, then by start time. An event with exactly
+    # the same name twice on one day is shown once, in the colours of every calendar it's on.
+    shown_items: dict[tuple[dt.date, str], Item] = {}
+    for day, _when, _index, item in sorted(timed, key=lambda t: (t[0], t[1], t[2])):
+        if not first <= day < end:
+            continue
+        key = (day, item.text.lower())
+        if key in shown_items:
+            _share(shown_items[key], item)
+            continue
+        shown_items[key] = item
+        data.items.setdefault(day, []).append(item)
+
+    # Back-to-back or overlapping bands with the same label become one (two bookings, one trip).
+    merged: list[Band] = []
+    for band in sorted(bands, key=lambda b: (b.label.lower(), b.order, b.start)):
+        prev = merged[-1] if merged else None
+        if (prev and prev.label.lower() == band.label.lower() and prev.order == band.order
+                and band.start <= prev.end + dt.timedelta(days=1)):
+            prev.end = max(prev.end, band.end)
+        else:
+            merged.append(Band(band.start, band.end, band.label, band.color, band.outline, band.order))
+    # The same trip on two people's calendars is drawn once, in both calendars' colours.
+    unique: dict[tuple, Band] = {}
+    for band in sorted(merged, key=lambda b: b.order):
+        key = (band.label.lower(), band.start, band.end)
+        if key in unique:
+            _share(unique[key], band)
+        else:
+            unique[key] = band
+    data.bands = sorted(unique.values(), key=lambda b: (b.start, b.end))
+    return data, first, months
+
+
+async def async_render_page(hass: HomeAssistant, cfg: dict[str, Any], *, portrait: bool) -> bytes:
+    today = dt_util.now().date()
+    data, first, months = await async_build_data(hass, cfg, today)
+    show_times = bool(cfg.get("show_times", False))  # names only
+    try:
+        return await hass.async_add_executor_job(
+            lambda: render(data, first_month=first, months=months, today=today,
+                           portrait=portrait, show_times=show_times)
+        )
+    except OSError as err:
+        raise HomeAssistantError(f"Drawing the calendar failed: {err}") from err

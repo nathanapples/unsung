@@ -322,3 +322,65 @@ async def test_send_switches_content_source_to_mobile(hass: HomeAssistant, panel
     device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "SERIAL0001")})
     await hass.services.async_call(DOMAIN, "show_image", {"device_id": device.id, "file": str(src), "wait": 0}, blocking=True)
     assert panel.state["player"] == 4 and len(panel.download_urls) == 1
+
+
+async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, fake_calendars) -> None:
+    """'Add calendar' on the panel: settings, colours, a page sent right away, its own entities."""
+    import datetime as dt
+
+    from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER as SUB_USER
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    entry = await _setup(hass)
+    hass.states.async_set("calendar.home", "off", {"friendly_name": "Nathan"})
+    hass.states.async_set("calendar.kid", "off", {"friendly_name": "Sage"})
+    result = await hass.config_entries.subentries.async_init((entry.entry_id, "calendar"), context={"source": SUB_USER})
+    assert result["step_id"] == "user"
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
+        "calendars": ["calendar.home", "calendar.kid"], "holiday_calendar": "calendar.holidays",
+        "view": "three_months", "hours": 6})
+    assert result["step_id"] == "colors"
+    assert [str(k) for k in result["data_schema"].schema] == ["Nathan", "Sage", "holiday_color"]
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
+        "Nathan": "red", "Sage": "purple", "holiday_color": "blue"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_get_entry(entry.entry_id)
+    (sub,) = entry.subentries.values()
+    assert sub.title == "Calendar (3 months)"
+    assert sub.data["colors"] == {"calendar.home": "red", "calendar.kid": "purple"}
+
+    sent_before = len(panel.download_urls)
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=3))
+    await hass.async_block_till_done()
+    assert len(panel.download_urls) == sent_before + 1
+
+    ents = [e for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+            if e.config_subentry_id == sub.subentry_id]
+    assert {e.domain for e in ents} == {"button", "image", "sensor"}
+    device = dr.async_get(hass).async_get(ents[0].device_id)
+    panel_device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, "SERIAL0001")})
+    assert device.via_device_id == panel_device.id and device.name == "Calendar (3 months)"
+
+    # Unchanged page isn't sent again on the next run
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(hours=6, seconds=5))
+    await hass.async_block_till_done()
+    assert len(panel.download_urls) == sent_before + 1
+    button = next(e.entity_id for e in ents if e.domain == "button")
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    assert len(panel.download_urls) == sent_before + 2
+
+    # Change it with its gear button
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "calendar"), context={"source": SOURCE_RECONFIGURE, "subentry_id": sub.subentry_id})
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], {
+        "calendars": ["calendar.kid"], "view": "year", "hours": 2})
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], {"Sage": "green_outline"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    sub = hass.config_entries.async_get_entry(entry.entry_id).subentries[sub.subentry_id]
+    assert sub.data["calendars"] == ["calendar.kid"] and sub.data["view"] == "year"
+    assert sub.data["colors"] == {"calendar.kid": "green_outline"} and sub.data["holiday_calendar"] == ""

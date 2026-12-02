@@ -16,7 +16,7 @@ from homeassistant.helpers import aiohttp_client, config_validation as cv, devic
 from homeassistant.helpers.network import get_url
 from homeassistant.helpers.typing import ConfigType
 
-from .const import COLOR_MODES, DOMAIN, FIT_MODES
+from .const import COLOR_MODES, DOMAIN, FIT_MODES, SUBENTRY_CALENDAR
 from .coordinator import EMDXCoordinator
 from .views import async_register_views
 
@@ -110,7 +110,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: EMDXConfigEntry) -> bool
     await coord.async_refresh()  # never raises for a sleeping panel
     entry.runtime_data = coord
     hass.data[DOMAIN]["tokens"][coord.token] = coord
+    # One page per "Add calendar" under this panel.
+    from .calendar_page import CalendarPage
+
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type == SUBENTRY_CALENDAR:
+            coord.calendar_pages[subentry.subentry_id] = CalendarPage(hass, coord, subentry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    for page in coord.calendar_pages.values():
+        page.async_start()
+        entry.async_on_unload(page.async_stop)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 

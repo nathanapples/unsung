@@ -10,6 +10,9 @@ from .entity import EMDXEntity
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coord = entry.runtime_data
     async_add_entities([SentImage(hass, coord), ScreenImage(hass, coord)])
+    from .calendar_entities import CalendarPreview, add_calendar_entities
+
+    add_calendar_entities(entry.runtime_data, async_add_entities, CalendarPreview, "preview")
 
 
 class _Base(EMDXEntity, ImageEntity):

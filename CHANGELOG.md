@@ -1,8 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- **Calendar is back inside Unsung**, as **Add calendar** under each panel on the integration page (one install, one link). Same screens as before: calendars, holiday calendar, view, how often, busy-only calendars, then a colour per calendar. Each calendar page gets its own device under the panel with Update calendar, Sent and Preview. The separate Unsung Calendar integration isn't needed.
+
 ## 0.9.0
 
-- **Calendar moved out** to its own integration, [Unsung Calendar](https://github.com/nathanapples/unsung-calendar), with its own simple setup screens. The calendar page settings and the `emdx.show_calendar` action are gone from Unsung.
+- The old calendar page settings and the `emdx.show_calendar` action were removed.
 - **Picture dropdown** on the device page: upload to Media → My media → Unsung, then pick a picture to show it.
 - **More of the Samsung app's settings:** picture mode, brightness, contrast, gamma, colour, daily screen refresh time, panel name, button lock, USB lock, and a Redraw screen button.
 - The content source is set to "mobile" automatically before sending, so its dropdown is hidden by default.

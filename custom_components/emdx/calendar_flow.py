@@ -1,0 +1,125 @@
+"""'Add calendar' under a panel: which calendars and how, then a colour for each."""
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigSubentryFlow, SubentryFlowResult
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import selector
+
+from .calendar_render import DEFAULT_STYLES, STYLES
+from .calendar_view import VIEWS, calendar_name
+from .const import (
+    CONF_CALENDARS,
+    CONF_COLORS,
+    CONF_HOLIDAY_CALENDAR,
+    CONF_HOLIDAY_COLOR,
+    CONF_HOURS,
+    CONF_PRIVATE_CALENDARS,
+    CONF_VIEW,
+    DEFAULT_HOLIDAY_COLOR,
+    DEFAULT_HOURS,
+    DEFAULT_VIEW,
+)
+
+
+def _main_schema(current: dict[str, Any]) -> vol.Schema:
+    cals = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar", multiple=True))
+    return vol.Schema(
+        {
+            vol.Required(CONF_CALENDARS, default=current.get(CONF_CALENDARS, [])): cals,
+            vol.Optional(
+                CONF_HOLIDAY_CALENDAR, description={"suggested_value": current.get(CONF_HOLIDAY_CALENDAR) or None}
+            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar")),
+            vol.Required(CONF_VIEW, default=current.get(CONF_VIEW, DEFAULT_VIEW)): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=VIEWS, translation_key="calendar_view")
+            ),
+            vol.Required(CONF_HOURS, default=current.get(CONF_HOURS, DEFAULT_HOURS)): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=24, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="h"
+                )
+            ),
+            vol.Optional(
+                CONF_PRIVATE_CALENDARS, description={"suggested_value": current.get(CONF_PRIVATE_CALENDARS, [])}
+            ): cals,
+        }
+    )
+
+
+def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
+    out = dict(user_input)
+    out[CONF_HOLIDAY_CALENDAR] = out.get(CONF_HOLIDAY_CALENDAR) or ""
+    out[CONF_PRIVATE_CALENDARS] = [c for c in out.get(CONF_PRIVATE_CALENDARS) or [] if c in out[CONF_CALENDARS]]
+    out[CONF_HOURS] = int(out.get(CONF_HOURS) or DEFAULT_HOURS)
+    return out
+
+
+def _colors_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
+    """One colour picker per calendar (labelled with its name), plus the holidays."""
+    pick = selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=STYLES, translation_key="calendar_color", mode=selector.SelectSelectorMode.DROPDOWN
+        )
+    )
+    saved = current.get(CONF_COLORS) or {}
+    fields: dict[Any, Any] = {}
+    for i, cal in enumerate(current[CONF_CALENDARS]):
+        default = saved.get(cal) or DEFAULT_STYLES[i % len(DEFAULT_STYLES)]
+        fields[vol.Required(calendar_name(hass, cal), default=default)] = pick
+    if current.get(CONF_HOLIDAY_CALENDAR):
+        fields[vol.Required(CONF_HOLIDAY_COLOR, default=current.get(CONF_HOLIDAY_COLOR, DEFAULT_HOLIDAY_COLOR))] = pick
+    return vol.Schema(fields)
+
+
+def _read_colors(hass: HomeAssistant, current: dict[str, Any], user_input: dict[str, Any]) -> dict[str, Any]:
+    by_name = {calendar_name(hass, c): c for c in current[CONF_CALENDARS]}
+    return {
+        **current,
+        CONF_COLORS: {by_name[k]: v for k, v in user_input.items() if k in by_name},
+        CONF_HOLIDAY_COLOR: user_input.get(CONF_HOLIDAY_COLOR, current.get(CONF_HOLIDAY_COLOR, DEFAULT_HOLIDAY_COLOR)),
+    }
+
+
+def _title(settings: dict[str, Any]) -> str:
+    return "Calendar (year)" if settings.get(CONF_VIEW) == "year" else "Calendar (3 months)"
+
+
+class CalendarSubentryFlow(ConfigSubentryFlow):
+    """Add a calendar page, or change one with its gear button."""
+
+    def __init__(self) -> None:
+        self._settings: dict[str, Any] = {}
+        self._editing = False
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._main(user_input, {})
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        self._editing = True
+        return await self._main(user_input, dict(self._get_reconfigure_subentry().data))
+
+    async def _main(self, user_input: dict[str, Any] | None, current: dict[str, Any]) -> SubentryFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input.get(CONF_CALENDARS):
+                errors[CONF_CALENDARS] = "no_calendars"
+            else:
+                self._settings = {**current, **_clean(user_input)}
+                return await self.async_step_colors()
+        return self.async_show_form(
+            step_id="reconfigure" if self._editing else "user",
+            data_schema=_main_schema(user_input or current),
+            errors=errors,
+        )
+
+    async def async_step_colors(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        if user_input is not None:
+            settings = _read_colors(self.hass, self._settings, user_input)
+            if self._editing:
+                return self.async_update_and_abort(
+                    self._get_entry(), self._get_reconfigure_subentry(), data=settings
+                )
+            return self.async_create_entry(title=_title(settings), data=settings)
+        return self.async_show_form(step_id="colors", data_schema=_colors_schema(self.hass, self._settings))

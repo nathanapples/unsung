@@ -10,6 +10,9 @@ from .entity import EMDXEntity
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coord = entry.runtime_data
     async_add_entities([BatterySensor(coord), PowerSourceSensor(coord), LastImageSensor(coord)])
+    from .calendar_entities import CalendarSentSensor, add_calendar_entities
+
+    add_calendar_entities(entry.runtime_data, async_add_entities, CalendarSentSensor, "sent")
 
 
 class BatterySensor(EMDXEntity, SensorEntity):

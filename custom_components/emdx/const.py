@@ -36,3 +36,16 @@ COLOR_MODES = ["panel", "grayscale", "six_color"]
 # Pictures to pick from on the device page live in this media folder.
 PICTURE_FOLDER = "Unsung"
 PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+
+# Calendar pages (added with "Add calendar" on the integration's page)
+SUBENTRY_CALENDAR = "calendar"
+CONF_CALENDARS = "calendars"
+CONF_HOLIDAY_CALENDAR = "holiday_calendar"
+CONF_PRIVATE_CALENDARS = "private_calendars"
+CONF_VIEW = "view"
+CONF_HOURS = "hours"
+CONF_COLORS = "colors"
+CONF_HOLIDAY_COLOR = "holiday_color"
+DEFAULT_HOURS = 6
+DEFAULT_VIEW = "three_months"
+DEFAULT_HOLIDAY_COLOR = "red_outline"

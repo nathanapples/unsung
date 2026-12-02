@@ -70,6 +70,9 @@
       },
       "last_image": {
         "name": "Last image delivered"
+      },
+      "calendar_sent": {
+        "name": "Sent"
       }
     },
     "binary_sensor": {
@@ -163,6 +166,9 @@
       },
       "redraw": {
         "name": "Redraw screen"
+      },
+      "calendar_update": {
+        "name": "Update calendar"
       }
     },
     "image": {
@@ -171,6 +177,9 @@
       },
       "screen": {
         "name": "Screen preview"
+      },
+      "calendar_preview": {
+        "name": "Preview"
       }
     },
     "number": {
@@ -211,6 +220,30 @@
         "panel": "Full colour (panel dithers)",
         "grayscale": "Grayscale (best for text)",
         "six_color": "Six inks (Home Assistant dithers)"
+      }
+    },
+    "calendar_view": {
+      "options": {
+        "three_months": "This month and the next two",
+        "year": "Whole year"
+      }
+    },
+    "calendar_color": {
+      "options": {
+        "blue": "Blue",
+        "green": "Green",
+        "red": "Red",
+        "yellow": "Yellow",
+        "black": "Black",
+        "purple": "Purple (mixed)",
+        "orange": "Orange (mixed)",
+        "blue_outline": "Blue outline",
+        "green_outline": "Green outline",
+        "red_outline": "Red outline",
+        "yellow_outline": "Yellow outline",
+        "black_outline": "Black outline",
+        "purple_outline": "Purple (mixed) outline",
+        "orange_outline": "Orange (mixed) outline"
       }
     }
   },
@@ -319,6 +352,64 @@
           "name": "Panel",
           "description": "The E-Paper panel(s) to use."
         }
+      }
+    }
+  },
+  "config_subentries": {
+    "calendar": {
+      "initiate_flow": {
+        "user": "Add calendar"
+      },
+      "entry_type": "Calendar",
+      "step": {
+        "user": {
+          "title": "Add a calendar page",
+          "description": "Pick the calendars to show on this panel. You pick colours on the next screen. A page goes out as soon as you save.",
+          "data": {
+            "calendars": "Calendars",
+            "holiday_calendar": "Holiday calendar",
+            "view": "View",
+            "hours": "Send a new page every",
+            "private_calendars": "Show as busy only"
+          },
+          "data_description": {
+            "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
+            "holiday_calendar": "Optional. Its holidays sit at the top of their day, e.g. Holidays in United States.",
+            "view": "It moves on to the new month or year by itself.",
+            "hours": "The page is only sent when something changed, so the panel doesn't redraw for nothing.",
+            "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles."
+          }
+        },
+        "reconfigure": {
+          "title": "Calendar page",
+          "data": {
+            "calendars": "Calendars",
+            "holiday_calendar": "Holiday calendar",
+            "view": "View",
+            "hours": "Send a new page every",
+            "private_calendars": "Show as busy only"
+          },
+          "data_description": {
+            "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
+            "holiday_calendar": "Optional. Its holidays sit at the top of their day, e.g. Holidays in United States.",
+            "view": "It moves on to the new month or year by itself.",
+            "hours": "The page is only sent when something changed, so the panel doesn't redraw for nothing.",
+            "private_calendars": "Optional. Any of the calendars above whose events should show as 'Sam busy' (the calendar's first name) instead of their titles."
+          }
+        },
+        "colors": {
+          "title": "Colours",
+          "description": "A colour for each calendar's events (the suggestions are fine, just press Submit). Outline draws an outlined bubble with coloured text. Purple and orange aren't panel inks, so the panel mixes them; they look speckled up close.",
+          "data": {
+            "holiday_color": "Holidays"
+          }
+        }
+      },
+      "error": {
+        "no_calendars": "Pick at least one calendar."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved. The page is updated in a moment."
       }
     }
   }

@@ -2,6 +2,7 @@
   "domain": "emdx",
   "name": "Unsung: Samsung E-Paper (EMDX)",
   "after_dependencies": [
+    "calendar",
     "camera",
     "media_player",
     "media_source"
@@ -30,5 +31,5 @@
       "modelName": "EM*DX*"
     }
   ],
-  "version": "0.9.0"
+  "version": "0.10.0"
 }

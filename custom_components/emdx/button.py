@@ -18,6 +18,9 @@ BUTTONS = {
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coord = entry.runtime_data
     async_add_entities(EMDXButton(coord, key) for key in BUTTONS)
+    from .calendar_entities import CalendarUpdateButton, add_calendar_entities
+
+    add_calendar_entities(entry.runtime_data, async_add_entities, CalendarUpdateButton, "update")
 
 
 class EMDXButton(EMDXEntity, ButtonEntity):
