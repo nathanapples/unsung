@@ -201,3 +201,16 @@ async def test_calendar_page_options_schedule_and_button(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(fake_calendars) == calls_before + 2
+
+
+def test_lanes_stack_overlapping_bands() -> None:
+    from custom_components.emdx.calendar_render import _lanes
+
+    week = [dt.date(2026, 12, 20) + dt.timedelta(days=i) for i in range(7)]
+    bands = [Band(dt.date(2026, 12, 20), dt.date(2026, 12, 26), "Closed"),
+             Band(dt.date(2026, 12, 18), dt.date(2026, 12, 21), "Away"),
+             Band(dt.date(2026, 12, 24), dt.date(2026, 12, 25), "Trip")]
+    lanes = {band.label: (lane, a, b) for lane, a, b, band in _lanes(week, 12, bands)}
+    assert lanes["Closed"] == (0, 0, 6)
+    assert lanes["Away"] == (1, 0, 1)
+    assert lanes["Trip"] == (1, 4, 5)  # reuses the free lane

@@ -76,8 +76,8 @@ Configure → Calendar page**.
 
 - **Calendars:** pick any calendar entities (Google Calendar, CalDAV, Local Calendar…). To add
   someone else's calendar, add their account to Home Assistant's Google Calendar integration,
-  or share their calendar with yours in Google, then pick it here. The first calendar is written
-  in black, the others in blue, green and red, with a small legend.
+  or share their calendar with yours in Google, then pick it here. Each calendar gets its own
+  colour (blue, green, red, yellow, black, in the order you pick them), shown in a legend at the top.
 - **Private calendars:** events show only as "Sam busy" (the calendar's name), without titles.
 - **Holiday calendar:** public holidays in red.
 - **View:** a whole year, or this month and the next two (bigger, with times). It moves on to the
@@ -85,10 +85,10 @@ Configure → Calendar page**.
 - **Update every:** default 6 hours. An unchanged page doesn't make the panel redraw.
   The **Update calendar** button redraws it now.
 
-Titles are shown exactly as you named them in your calendar; long names wrap onto extra lines,
-and busy weeks get more room than quiet ones. Events lasting several days (all-day or timed,
-like a weekend away) are drawn as green bands, with back-to-back bookings of the same name
-merged into one.
+Titles are shown exactly as you named them in your calendar, one event per line in a coloured
+bubble like a phone calendar (very long names end in "…"). Events lasting several days (all-day
+or timed, like a weekend away) are drawn as bars across the days, stacked when they overlap.
+The same trip on two people's calendars is drawn once. Busy weeks and months get more room.
 
 The same page can be drawn on demand with the action `emdx.show_calendar`, which takes the same
 settings plus optional `labels` rules (text to look for → label; an empty label hides the event).

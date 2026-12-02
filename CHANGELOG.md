@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- New light look for the calendar page: every event is a bubble in its calendar's colour, one line each, with smaller text so most names fit.
+- Legend at the top shows which colour is whose (and holidays).
+- Multi-day events take their calendar's colour and stack when they overlap; the same trip on two calendars is drawn once.
+- Busier months get more of the page. Today is a blue circle.
+
 ## 0.6.0
 
 - Titles are shown exactly as named in your calendar. The automatic tidying and the private words setting are gone, so you control the names.

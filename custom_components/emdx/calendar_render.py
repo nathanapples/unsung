@@ -13,8 +13,8 @@ from .const import PANEL_LONG, PANEL_SHORT
 
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 RED, BLUE, YELLOW, GREEN = (205, 30, 30), (0, 72, 170), (245, 200, 0), (0, 125, 60)
-# Text colours for calendars after the first (the panel's inks; black is the first calendar).
-CAL_COLORS = [BLACK, BLUE, GREEN, RED]
+# One ink per calendar, in the order the calendars are picked (the panel's six inks).
+CAL_COLORS = [BLUE, GREEN, RED, YELLOW, BLACK]
 _FONT_DIR = os.path.join(os.path.dirname(__file__), "fonts")
 _WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
@@ -22,7 +22,7 @@ _WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 @dataclass
 class Item:
     text: str
-    color: tuple = BLACK
+    color: tuple = BLUE
     time: str | None = None  # "6p", "5:30p" for timed events
 
 
@@ -31,6 +31,7 @@ class Band:
     start: dt.date
     end: dt.date  # inclusive
     label: str
+    color: tuple = GREEN
 
 
 @dataclass
@@ -62,30 +63,28 @@ def _fit(d: ImageDraw.ImageDraw, text: str, font, width: float) -> str:
     return text.rstrip() + "…"
 
 
-def _wrap(d: ImageDraw.ImageDraw, text: str, font, width: float, max_lines: int) -> list[str]:
-    """Break text into at most max_lines lines; the last one gets an ellipsis if needed."""
-    words, lines, cur = text.split(), [], ""
-    for i, w in enumerate(words):
-        trial = f"{cur} {w}".strip()
-        if d.textlength(trial, font=font) <= width or not cur:
-            cur = trial
-            continue
-        lines.append(cur)
-        cur = w
-        if len(lines) == max_lines - 1:
-            cur = " ".join(words[i:])
-            break
-    if cur:
-        lines.append(cur)
-    lines = lines[:max_lines]
-    lines = [ln if d.textlength(ln, font=font) <= width else _fit(d, ln, font, width) for ln in lines]
-    return lines or [""]
-
-
 def short_time(t: dt.time) -> str:
     h = t.hour % 12 or 12
     suffix = "a" if t.hour < 12 else "p"
     return f"{h}{suffix}" if t.minute == 0 else f"{h}:{t.minute:02d}{suffix}"
+
+
+def _ink(color: tuple) -> tuple:
+    """Text colour on a filled pill."""
+    return BLACK if color == YELLOW else WHITE
+
+
+def _pill(d, box, text, font, color, *, outline=False, pad=0.0) -> None:
+    x0, y0, x1, y1 = box
+    r = (y1 - y0) / 3
+    if outline:
+        d.rounded_rectangle(box, radius=r, outline=color, width=max(2, round((y1 - y0) / 12)))
+        ink = color
+    else:
+        d.rounded_rectangle(box, radius=r, fill=color)
+        ink = _ink(color)
+    if text:
+        d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, x1 - x0 - 2 * pad), font=font, fill=ink, anchor="lm")
 
 
 def render(
@@ -104,157 +103,161 @@ def render(
         cols, rows = (1, 3) if portrait else (3, 1)
     im = Image.new("RGB", (W, H), WHITE)
     d = ImageDraw.Draw(im)
-    M, gx, gy = 28, 28, 12 if months == 12 else 22
+    M, gx, gy = 28, 28, 14 if months == 12 else 24
     bw = (W - 2 * M - (cols - 1) * gx) / cols
-    bh = (H - 2 * M - (rows - 1) * gy) / rows
     s = min(bw / 7 / 97, 2.1)  # scale relative to the tuned year cell (~97 px wide)
 
-    band_days: dict[dt.date, Band] = {}
-    # Where bands overlap, the shorter (more specific) one wins: a trip inside a longer visit.
-    for band in sorted(data.bands, key=lambda b: (b.end - b.start, b.start)):
-        x = band.start
-        while x <= band.end:
-            band_days.setdefault(x, band)
-            x += dt.timedelta(days=1)
-
-    if data.legend:
-        f_leg = _font("Bold", 17 * min(s, 1.5))
-        lx = M + bw - 4
-        for name, color in reversed(data.legend):
-            w = d.textlength(name, font=f_leg)
-            lx -= w
-            d.text((lx, M - 2), name, font=f_leg, fill=color)
-            lx -= 14 * min(s, 1.5) + 8
-            r0 = 6 * min(s, 1.5)
-            d.ellipse([lx, M + 6 * min(s, 1.5) - r0 + 4, lx + 2 * r0, M + 6 * min(s, 1.5) + r0 + 4], fill=color)
-            lx -= 18
-
+    # Legend across the top: one pill per calendar, plus holidays.
+    top = M
+    legend = [(n, c, False) for n, c in data.legend]
+    if data.holidays and legend:
+        legend.append(("Holidays", RED, True))
+    if legend:
+        f_leg = _font("Medium", 20 * min(s, 1.3))
+        lh = 34 * min(s, 1.3)
+        lx = M
+        for name, color, outline in legend:
+            w = d.textlength(name, font=f_leg) + lh + 6
+            _pill(d, (lx, top, lx + w, top + lh), name, f_leg, color, outline=outline, pad=lh / 2)
+            lx += w + 12
+        top += lh + 18 * min(s, 1.3)
+    ym = []
     y, m = first_month.year, first_month.month
-    for i in range(months):
+    for _ in range(months):
+        ym.append((y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    # Busier rows of months get more of the page.
+    avail = H - top - M - (rows - 1) * gy
+    need = [max(_month(d, 0, 0, bw, 0, *ym[i], data, today, s, show_times, measure=True)
+                for i in range(r * cols, min((r + 1) * cols, months))) for r in range(rows)]
+    if sum(need) <= avail:
+        row_h = [n + (avail - sum(need)) / rows for n in need]
+    else:
+        row_h = [n * avail / sum(need) for n in need]
+    for i, (y, m) in enumerate(ym):
         r, c = divmod(i, cols)
-        _month(d, M + c * (bw + gx), M + r * (bh + gy), bw, bh, y, m, data, band_days, today, s, show_times)
-        m += 1
-        if m > 12:
-            y, m = y + 1, 1
+        _month(d, M + c * (bw + gx), top + sum(row_h[:r]) + r * gy, bw, row_h[r], y, m, data, today, s, show_times)
 
     out = io.BytesIO()
     im.save(out, format="PNG", optimize=True)
     return out.getvalue()
 
 
-def _month(d, x0, y0, bw, bh, year, month, data, band_days, today, s, show_times) -> None:
+def _lanes(week: list[dt.date], month: int, bands: list[Band]) -> list[tuple[int, int, int, Band]]:
+    """Multi-day bands in this week as (lane, first column, last column, band), stacked like
+    a phone calendar: longer and earlier bands take the top lanes."""
+    segs = []
+    for band in bands:
+        cols = [i for i, day in enumerate(week) if day.month == month and band.start <= day <= band.end]
+        if cols:
+            segs.append((cols[0], cols[-1], band))
+    segs.sort(key=lambda t: (t[0], -(t[1] - t[0]), t[2].label))
+    lanes: list[int] = []  # last column used in each lane
+    out = []
+    for a, b, band in segs:
+        for li, last in enumerate(lanes):
+            if last < a:
+                lanes[li] = b
+                break
+        else:
+            lanes.append(b)
+            li = len(lanes) - 1
+        out.append((li, a, b, band))
+    return out
+
+
+def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=False) -> float | None:
     cw = bw / 7
-    f_month, f_wd = _font("ExtraBold", 34 * s), _font("Bold", 17 * s)
-    t = min(s, 1.5)  # event text grows less than the boxes, so more of each name fits
-    f_num, f_ev, f_evb = _font("Bold", 20 * s), _font("Medium", 15 * t), _font("Bold", 15 * t)
-    line = 16 * t + (s - t) * 3
+    f_month, f_wd = _font("ExtraBold", (34 if s < 1.2 else 26) * s), _font("Bold", (17 if s < 1.2 else 11) * s)
+    ev = max(11.0, min(cw * 0.086, 17.0))  # one line per event, small enough to fit most names
+    f_num, f_ev = _font("Bold", (18 if s < 1.2 else 13) * s), _font("Medium", ev)
+    ph = round(ev * 1.4)  # pill height
+    row = ph + max(2, round(ev * 0.15))
+    pad = max(3.0, ev * 0.35)
     title = calendar.month_name[month] + (f" {year}" if month == 1 or s > 1.2 else "")
-    d.text((x0 + 2, y0 - 6 * s), title, font=f_month, fill=BLUE)
-    for i, wd in enumerate(_WEEKDAYS):
-        d.text((x0 + i * cw + 4, y0 + 34 * s), wd, font=f_wd, fill=RED if i in (0, 6) else BLACK)
-    gtop = y0 + 54 * s
+    if not measure:
+        d.text((x0 + 2, y0 - (6 if s < 1.2 else 4) * s), title, font=f_month, fill=BLUE)
+        for i, wd in enumerate(_WEEKDAYS):
+            d.text((x0 + i * cw + cw / 2, y0 + (43 if s < 1.2 else 34) * s), wd, font=f_wd, anchor="mm",
+                   fill=RED if i in (0, 6) else BLACK)
+    gtop = y0 + (54 if s < 1.2 else 41) * s
+    numh = (22 if s < 1.2 else 16) * s + 4
     weeks = calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
-    # Size each week by what it holds, so busy weeks get room and empty ones shrink.
-    width = cw - 7 * s
-    top = 23 * s + 4
 
-    def day_lines(day) -> int:
-        if day.month != month:
-            return 0
-        texts = ([data.holidays[day]] if day in data.holidays else []) + [
-            (f"{it.time} " if show_times and it.time else "") + it.text for it in data.items.get(day, [])
-        ]
-        n = sum(len(_wrap(d, t, f_ev, width, 3)) for t in texts)
-        return n + (1 if day in band_days else 0)
+    def entries(day) -> list[tuple[str, tuple, bool]]:
+        out = [(data.holidays[day], RED, True)] if day in data.holidays else []
+        return out + [((f"{it.time} " if show_times and it.time else "") + it.text, it.color, False)
+                      for it in data.items.get(day, [])]
 
-    needs = [max(day_lines(day) for day in week) for week in weeks]
+    plans = []
+    for week in weeks:
+        segs = _lanes(week, month, data.bands)
+        used = [0] * 7  # band lanes in use on each day
+        for li, a, b, _band in segs:
+            for c in range(a, b + 1):
+                used[c] = max(used[c], li + 1)
+        need = max((used[i] + len(entries(day)) for i, day in enumerate(week) if day.month == month), default=0)
+        plans.append((segs, used, need))
+
+    # Size each week by what it holds, so busy weeks get room and quiet ones shrink.
+    base = [numh + max(n, 1) * row + 6 for _s, _u, n in plans]
+    if measure:
+        return gtop - y0 + sum(base) + 2
     avail = y0 + bh - gtop
-    base = [top + max(n, 1) * line + 4 for n in needs]
     if sum(base) <= avail:
         spare = (avail - sum(base)) / len(weeks)
         heights = [b + spare for b in base]
     else:
-        floor = top + line + 4  # every week keeps at least one line
+        floor = numh + row + 6
         flex = [max(b - floor, 0) for b in base]
         room = max(avail - floor * len(weeks), 0)
-        scale = room / sum(flex) if sum(flex) else 0
-        heights = [floor + f * scale for f in flex]
-    starts = [gtop + sum(heights[:i]) for i in range(len(weeks))]
-    for wi, week in enumerate(weeks):
-        cy, rh = starts[wi], heights[wi]
-        d.rectangle([x0, cy, x0 + bw, cy + max(2, 2 * s)], fill=BLACK)
-        band_y = cy + 23 * s
-        # multi-day bands: one pill per run of days in this week (and month)
-        run: list[int] = []
-        for di, day in enumerate([*week, None]):
-            if day is not None and day.month == month and day in band_days and (
-                not run or band_days[day] is band_days[week[run[0]]]
-            ):
-                run.append(di)
+        k = room / sum(flex) if sum(flex) else 0
+        heights = [floor + f * k for f in flex]
+
+    line_w = max(1, round(s))
+    cy = gtop
+    for week, (segs, used, _need), rh in zip(weeks, plans, heights):
+        d.line([x0, cy, x0 + bw, cy], fill=BLACK, width=max(2, round(1.5 * s)))
+        for i in range(1, 7):
+            d.line([x0 + i * cw, cy, x0 + i * cw, cy + rh], fill=BLACK, width=line_w)
+        slots = max(int((rh - numh - 4) // row), 0)
+        ry = cy + numh
+        # Multi-day bands, one pill per run in this week, in their lane.
+        for li, a, b, band in segs:
+            if li >= slots:
                 continue
-            if run:
-                xa, xb = x0 + run[0] * cw + 2, x0 + (run[-1] + 1) * cw - 2
-                d.rounded_rectangle([xa, band_y, xb, band_y + line + 2 * s], radius=8 * s, fill=GREEN)
-                d.text((xa + 6 * s, band_y), _fit(d, band_days[week[run[0]]].label, f_evb, xb - xa - 10 * s),
-                       font=f_evb, fill=WHITE)
-                run = []
-            if day is not None and day.month == month and day in band_days:
-                run = [di]
+            box = (x0 + a * cw + 3, ry + li * row, x0 + (b + 1) * cw - 3, ry + li * row + ph)
+            _pill(d, box, band.label, f_ev, band.color, pad=pad)
         for di, day in enumerate(week):
             if day.month != month:
                 continue
             cx = x0 + di * cw
+            hol = day in data.holidays
+            num_xy = (cx + cw / 2, cy + numh / 2 + 1)
             if day == today:
-                d.rectangle([cx + 1, cy + 4, cx + cw - 1, cy + rh - 1], outline=YELLOW, width=max(4, round(5 * s)))
-            hol = data.holidays.get(day)
-            d.text((cx + 5 * s, cy + 2 * s), str(day.day), font=f_num,
-                   fill=RED if (di in (0, 6) or hol) else BLACK)
-            lines = ([(hol, RED)] if hol else []) + [
-                ((f"{it.time} " if show_times and it.time else "") + it.text, it.color)
-                for it in data.items.get(day, [])
-            ]
-            if not lines:
-                continue
-            numw = d.textlength(str(day.day), font=f_num) + 12 * s
-            beside_w = cw - numw - 3
-            below_y = band_y + (line + 3 * s if day in band_days else 0)
-            below = []
-            yy = below_y
-            while yy + line <= cy + rh - 1:
-                below.append(yy)
-                yy += line
-            # First item beside the day number if it fits there whole.
-            if below and d.textlength(lines[0][0], font=f_ev) <= beside_w:
-                d.text((cx + numw, cy + 5 * s), lines[0][0], font=f_ev, fill=lines[0][1])
-                lines = lines[1:]
-            elif not below:
-                # No room under a band: one item beside the number, or a count.
-                if len(lines) == 1 and d.textlength(lines[0][0], font=f_ev) <= beside_w:
-                    d.text((cx + numw, cy + 5 * s), lines[0][0], font=f_ev, fill=lines[0][1])
-                else:
-                    d.text((cx + numw, cy + 5 * s), f"+{len(lines)}", font=f_evb, fill=BLUE)
-                continue
-            if not lines:
-                continue
-            width = cw - 7 * s
-            slots = len(below)
-            if len(lines) > slots:  # keep the last slot for "+N more"
-                shown, extra = lines[: max(slots - 1, 0)], len(lines) - max(slots - 1, 0)
+                r = numh * 0.46
+                d.ellipse([num_xy[0] - r * 1.15, num_xy[1] - r, num_xy[0] + r * 1.15, num_xy[1] + r], fill=BLUE)
+                d.text(num_xy, str(day.day), font=f_num, anchor="mm", fill=WHITE)
             else:
-                shown, extra = lines, 0
-            # Give spare lines to long names so they wrap instead of being cut off.
-            free = slots - len(shown) - (1 if extra else 0)
-            alloc = [1] * len(shown)
-            needs = [len(_wrap(d, t, f_ev, width, 3)) for t, _c in shown]
-            for i in range(len(shown)):
-                while free > 0 and alloc[i] < needs[i]:
-                    alloc[i] += 1
-                    free -= 1
-            row = 0
-            for (text, color), n in zip(shown, alloc):
-                for part in _wrap(d, text, f_ev, width, n):
-                    d.text((cx + 4 * s, below[row]), part, font=f_ev, fill=color)
-                    row += 1
-            if extra:
-                d.text((cx + 4 * s, below[row]), f"+{extra} more", font=f_evb, fill=BLUE)
-    d.rectangle([x0, y0 + bh, x0 + bw, y0 + bh + max(2, 2 * s)], fill=BLACK)
+                d.text(num_xy, str(day.day), font=f_num, anchor="mm",
+                       fill=RED if (di in (0, 6) or hol) else BLACK)
+            items = entries(day)
+            # Events go under the lowest band lane in use on this day.
+            hidden_bands = sum(1 for li, a, b, _ in segs if a <= di <= b and li >= slots)
+            free = slots - min(used[di], slots)
+            if not items and not hidden_bands:
+                continue
+            total = len(items) + hidden_bands
+            show = items if total <= free else items[: max(free - 1, 0)]
+            yy = ry + min(used[di], slots) * row
+            for text, color, outline in show:
+                _pill(d, (cx + 3, yy, cx + cw - 3, yy + ph), text, f_ev, color, outline=outline, pad=pad)
+                yy += row
+            more = total - len(show)
+            if more and free > 0:
+                d.text((cx + pad + 3, yy + ph / 2), f"+{more} more", font=_font("Bold", ev), fill=BLUE, anchor="lm")
+            elif more:
+                d.text((cx + cw - 4, cy + 3), f"+{more}", font=_font("Bold", ev), fill=BLUE, anchor="ra")
+        cy += rh
+    d.line([x0, cy, x0 + bw, cy], fill=BLACK, width=max(2, round(1.5 * s)))
+    return None

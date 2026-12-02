@@ -136,7 +136,7 @@ async def async_build_data(
             if not isinstance(start, dt.datetime):
                 last = stop - dt.timedelta(days=1) if not isinstance(stop, dt.datetime) else start
                 if cfg.get("multi_day_as_bands", True) and last > start:
-                    bands.append(Band(start, last, label))
+                    bands.append(Band(start, last, label, color))
                     continue
                 day = start
                 while day <= last:
@@ -148,7 +148,7 @@ async def async_build_data(
                 if isinstance(stop, dt.datetime) and stop.time() == dt.time(0, 0):
                     last -= dt.timedelta(days=1)
                 if cfg.get("multi_day_as_bands", True) and last > start.date():
-                    bands.append(Band(start.date(), last, label))
+                    bands.append(Band(start.date(), last, label, color))
                     continue
                 timed.append((start.date(), start.strftime("%H:%M"), index,
                               Item(label, color, short_time(start.time()))))
@@ -167,13 +167,18 @@ async def async_build_data(
 
     # Back-to-back or overlapping bands with the same label become one (two bookings, one trip).
     merged: list[Band] = []
-    for band in sorted(bands, key=lambda b: (b.label.lower(), b.start)):
+    for band in sorted(bands, key=lambda b: (b.label.lower(), CAL_COLORS.index(b.color) if b.color in CAL_COLORS else 99, b.start)):
         prev = merged[-1] if merged else None
-        if prev and prev.label.lower() == band.label.lower() and band.start <= prev.end + dt.timedelta(days=1):
+        if (prev and prev.label.lower() == band.label.lower() and prev.color == band.color
+                and band.start <= prev.end + dt.timedelta(days=1)):
             prev.end = max(prev.end, band.end)
         else:
-            merged.append(Band(band.start, band.end, band.label))
-    data.bands = sorted(merged, key=lambda b: (b.start, b.end))
+            merged.append(Band(band.start, band.end, band.label, band.color))
+    # The same trip on two people's calendars is drawn once, in the first calendar's colour.
+    unique: dict[tuple, Band] = {}
+    for band in merged:
+        unique.setdefault((band.label.lower(), band.start, band.end), band)
+    data.bands = sorted(unique.values(), key=lambda b: (b.start, b.end))
     return data, first, months
 
 
