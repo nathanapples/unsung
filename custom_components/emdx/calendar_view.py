@@ -281,14 +281,22 @@ async def async_build_data(
     return data, first, months
 
 
-async def async_render_page(hass: HomeAssistant, cfg: dict[str, Any], *, portrait: bool) -> bytes:
+async def async_render_page(
+    hass: HomeAssistant, cfg: dict[str, Any], *, portrait: bool, with_preview: bool = False
+) -> bytes | tuple[bytes, bytes]:
+    """The page for the panel (and, with_preview, the same page in the panel's real colours)."""
     today = dt_util.now().date()
     data, first, months = await async_build_data(hass, cfg, today)
     show_times = bool(cfg.get("show_times", True))  # "6p Kitchen Party"
+
+    def _draw(preview: bool) -> bytes:
+        return render(data, first_month=first, months=months, today=today,
+                      portrait=portrait, show_times=show_times, preview=preview)
+
     try:
-        return await hass.async_add_executor_job(
-            lambda: render(data, first_month=first, months=months, today=today,
-                           portrait=portrait, show_times=show_times)
-        )
+        png = await hass.async_add_executor_job(_draw, False)
+        if not with_preview:
+            return png
+        return png, await hass.async_add_executor_job(_draw, True)
     except OSError as err:
         raise HomeAssistantError(f"Drawing the calendar failed: {err}") from err

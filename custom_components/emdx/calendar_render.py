@@ -139,7 +139,7 @@ def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None
             cut = Image.new("L", (w, hh), 0)
             ImageDraw.Draw(cut).polygon([(left + slant, 0), (w, 0), (w, hh), (left, hh)], fill=255)
             mask = ImageChops.multiply(shape, cut)
-            d._image.paste(c, (x0, y0, x0 + w, y0 + hh), mask)
+            d._image.paste(d.look(c), (x0, y0, x0 + w, y0 + hh), mask)
         end = x1 - len(also) * tab
     if text:
         d.text((x0 + pad, (y0 + y1) / 2), _fit(d, text, font, end - x0 - pad - (0 if end < x1 else pad)),
@@ -160,14 +160,18 @@ def render(
     today: dt.date,
     portrait: bool,
     show_times: bool,
+    preview: bool = False,
 ) -> bytes:
+    """The page for the panel, or (preview=True) the same page drawn in the colours the inks
+    really have on the panel, for the Preview in Home Assistant."""
     W, H = (PANEL_SHORT, PANEL_LONG) if portrait else (PANEL_LONG, PANEL_SHORT)
     if months == 12:
         cols, rows = (2, 6) if portrait else (4, 3)
     else:
         cols, rows = (1, 3) if portrait else (3, 1)
-    im = Image.new("RGB", (W, H), WHITE)
-    d = ImageDraw.Draw(im)
+    looks = LOOKS if preview else {}
+    im = Image.new("RGB", (W, H), looks.get(WHITE, WHITE))
+    d = _LookDraw(im, looks)
 
     M, gx, gy = 28, 28, 14 if months == 12 else 24
     bw = (W - 2 * M - (cols - 1) * gx) / cols
@@ -222,7 +226,7 @@ def render(
         _month(d, M + c * (bw + gx), top + sum(row_h[:r]) + r * gy, bw, row_h[r], y, m, data, today, s, show_times)
 
     out = io.BytesIO()
-    _mix(im).save(out, format="PNG", optimize=True)
+    _mix(im, looks).save(out, format="PNG", optimize=True)
     return out.getvalue()
 
 
@@ -338,7 +342,43 @@ def _icon(d, cx: float, cy: float, size: float, condition: str) -> None:
         cloud(cx, cy, r)
 
 
-def _mix(im: Image.Image) -> Image.Image:
+class _LookDraw(ImageDraw.ImageDraw):
+    """Draws as usual, but swaps each ink for how it really looks (for the preview). Text and
+    shapes keep their normal smooth edges, so the preview looks like a clean screen render."""
+
+    def __init__(self, im: Image.Image, looks: dict) -> None:
+        super().__init__(im)
+        self.looks = looks
+
+    def look(self, c):
+        return self.looks.get(c, c) if isinstance(c, tuple) else c
+
+    def _swap(self, kwargs: dict) -> dict:
+        for key in ("fill", "outline"):
+            if key in kwargs:
+                kwargs[key] = self.look(kwargs[key])
+        return kwargs
+
+    def text(self, xy, text, fill=None, *args, **kwargs):
+        return super().text(xy, text, self.look(fill), *args, **kwargs)
+
+    def rectangle(self, xy, fill=None, outline=None, width=1):
+        return super().rectangle(xy, self.look(fill), self.look(outline), width)
+
+    def rounded_rectangle(self, xy, radius=0, fill=None, outline=None, width=1, **kwargs):
+        return super().rounded_rectangle(xy, radius, self.look(fill), self.look(outline), width, **kwargs)
+
+    def ellipse(self, xy, fill=None, outline=None, width=1):
+        return super().ellipse(xy, self.look(fill), self.look(outline), width)
+
+    def line(self, xy, fill=None, width=0, joint=None):
+        return super().line(xy, self.look(fill), width, joint)
+
+    def polygon(self, xy, fill=None, outline=None, width=1):
+        return super().polygon(xy, self.look(fill), self.look(outline), width)
+
+
+def _mix(im: Image.Image, looks: dict | None = None) -> Image.Image:
     """Turn the purple/orange placeholders into a fine checkerboard of two inks."""
     import numpy as np
 
@@ -348,26 +388,9 @@ def _mix(im: Image.Image) -> Image.Image:
     for placeholder, (c1, c2) in _MIXES.items():
         mask = np.all(a == placeholder, axis=-1)
         if mask.any():
-            a[mask & checker] = c1
-            a[mask & ~checker] = c2
+            a[mask & checker] = (looks or {}).get(c1, c1)
+            a[mask & ~checker] = (looks or {}).get(c2, c2)
     return Image.fromarray(a)
-
-
-def preview(png: bytes) -> bytes:
-    """The page as the panel will show it: colours that aren't inks (the golden yellow, soft
-    text edges) are mixed from ink dots the way the panel does, then each ink is shown in
-    the colour it really has on the panel."""
-    import numpy as np
-
-    img = Image.open(io.BytesIO(png)).convert("RGB")
-    pal = Image.new("P", (1, 1))
-    flat = [c for rgb in INKS for c in rgb]
-    pal.putpalette(flat + flat[:3] * (256 - len(INKS)))
-    idx = np.asarray(img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG))
-    looks = np.array([LOOKS[ink] for ink in INKS] + [LOOKS[INKS[0]]] * (256 - len(INKS)), dtype=np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(looks[idx]).save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
 
 
 def _lanes(week: list[dt.date], month: int, bands: list[Band], first: list[Band] = ()) -> list[tuple[int, int, int, Band]]:

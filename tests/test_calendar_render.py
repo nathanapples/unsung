@@ -175,7 +175,7 @@ def test_page_fills_use_panel_inks() -> None:
     """Fills are exact inks; purple becomes a red/blue checkerboard."""
     import io
 
-    from custom_components.emdx.calendar_render import BLACK, BLUE, GREEN, PURPLE, RED, WHITE, YELLOW, preview
+    from custom_components.emdx.calendar_render import BLACK, BLUE, GREEN, LOOKS, PURPLE, RED, WHITE, YELLOW
 
     data = CalendarData(items={dt.date(2026, 5, 4): [Item("Kitchen Party", RED, "6p")]},
                         bands=[Band(dt.date(2026, 5, 6), dt.date(2026, 5, 8), "Trip", PURPLE)],
@@ -185,7 +185,10 @@ def test_page_fills_use_panel_inks() -> None:
     img = Image.open(io.BytesIO(png)).convert("RGB")
     colors = {c for _n, c in img.getcolors(1 << 20)}
     assert {BLACK, WHITE, RED, BLUE, GREEN} <= colors and PURPLE not in colors  # purple became red + blue
-    assert Image.open(io.BytesIO(preview(png))).size == (1440, 2560)
+    look = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 2),
+                  portrait=True, show_times=True, preview=True)
+    look_colors = {c for _n, c in Image.open(io.BytesIO(look)).convert("RGB").getcolors(1 << 20)}
+    assert LOOKS[WHITE] in look_colors and WHITE not in look_colors and YELLOW not in {RED} and RED not in look_colors
 
 
 async def test_todo_lists(hass: HomeAssistant, fake_calendars) -> None:

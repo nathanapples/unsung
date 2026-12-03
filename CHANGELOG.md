@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- The calendar Preview is now drawn directly in the panel's real ink colours, with smooth text and solid yellow, instead of imitating the panel's dot pattern (which made text and yellow look speckled). What goes to the panel is unchanged.
+
 ## 0.13.1
 
 - To-do lists: pick up to two lists (**To-do list** and **Second to-do list**); each is headed with the list's own name. The task box shrinks to fit when the lists are short, giving the months more room. An empty list shows "All done".
