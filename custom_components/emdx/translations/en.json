@@ -252,6 +252,12 @@
         "ubuntu": "Ubuntu",
         "dejavu_bold": "DejaVu Sans Bold"
       }
+    },
+    "yellow_text": {
+      "options": {
+        "black": "Black",
+        "white": "White"
+      }
     }
   },
   "services": {
@@ -384,7 +390,8 @@
             "todo_list_2": "Second to-do list",
             "font": "Font",
             "text_size": "Text size",
-            "letter_spacing": "Letter spacing"
+            "letter_spacing": "Letter spacing",
+            "yellow_text": "Text on yellow"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
@@ -398,7 +405,8 @@
             "todo_list_2": "Optional. Shown next to the first list.",
             "font": "Ubuntu Bold is the easiest to read on the panel. Ubuntu is lighter; DejaVu Sans Bold is wider.",
             "text_size": "Event text size in the three-month view (17 is the default). The whole-year view scales it down to fit. Bigger text fits less of each name.",
-            "letter_spacing": "Extra space between letters, in half-pixel steps. Below 0 squeezes more of each name in (letters never touch: each keeps at least one pixel of white); above 0 spreads letters apart. -0.5 takes a pixel out of every other gap."
+            "letter_spacing": "Extra space between letters, in half-pixel steps. Below 0 squeezes more of each name in (letters never touch: each keeps at least one pixel of white); above 0 spreads letters apart. -0.5 takes a pixel out of every other gap.",
+            "yellow_text": "Text colour inside filled yellow bubbles. Black is the most contrast; white can read well too, since the panel mixes its yellow with darker dots."
           }
         },
         "reconfigure": {
@@ -415,7 +423,8 @@
             "todo_list_2": "Second to-do list",
             "font": "Font",
             "text_size": "Text size",
-            "letter_spacing": "Letter spacing"
+            "letter_spacing": "Letter spacing",
+            "yellow_text": "Text on yellow"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
@@ -429,7 +438,8 @@
             "todo_list_2": "Optional. Shown next to the first list.",
             "font": "Ubuntu Bold is the easiest to read on the panel. Ubuntu is lighter; DejaVu Sans Bold is wider.",
             "text_size": "Event text size in the three-month view (17 is the default). The whole-year view scales it down to fit. Bigger text fits less of each name.",
-            "letter_spacing": "Extra space between letters, in half-pixel steps. Below 0 squeezes more of each name in (letters never touch: each keeps at least one pixel of white); above 0 spreads letters apart. -0.5 takes a pixel out of every other gap."
+            "letter_spacing": "Extra space between letters, in half-pixel steps. Below 0 squeezes more of each name in (letters never touch: each keeps at least one pixel of white); above 0 spreads letters apart. -0.5 takes a pixel out of every other gap.",
+            "yellow_text": "Text colour inside filled yellow bubbles. Black is the most contrast; white can read well too, since the panel mixes its yellow with darker dots."
           }
         },
         "colors": {

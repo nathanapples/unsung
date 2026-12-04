@@ -15,10 +15,16 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .calendar_view import async_render_page
-from .calendar_render import DEFAULT_FONT, DEFAULT_LETTER_SPACING, DEFAULT_TEXT_SIZE
+from .calendar_render import (
+    DEFAULT_FONT,
+    DEFAULT_LETTER_SPACING,
+    DEFAULT_TEXT_SIZE,
+    DEFAULT_YELLOW_TEXT,
+)
 from .const import (
     CONF_FONT,
     CONF_LETTER_SPACING,
+    CONF_YELLOW_TEXT,
     CONF_TEXT_SIZE,
     CONF_CALENDARS,
     CONF_COLORS,
@@ -104,6 +110,7 @@ class CalendarPage:
                 "font": cfg.get(CONF_FONT, DEFAULT_FONT),
                 "text_size": cfg.get(CONF_TEXT_SIZE, DEFAULT_TEXT_SIZE),
                 "letter_spacing": cfg.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING),
+                "yellow_text": cfg.get(CONF_YELLOW_TEXT, DEFAULT_YELLOW_TEXT),
             }
             png, look = await async_render_page(
                 self.hass, page_cfg, portrait=bool(self.coord.data.portrait), with_preview=True

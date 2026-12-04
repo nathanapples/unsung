@@ -10,7 +10,7 @@ from PIL import Image
 from homeassistant.core import HomeAssistant
 
 from custom_components.emdx import calendar_view
-from custom_components.emdx.calendar_render import CalendarData, Band, Item, render
+from custom_components.emdx.calendar_render import YELLOW, CalendarData, Band, Item, render
 
 from .conftest import EVENTS
 
@@ -65,6 +65,12 @@ def test_render_sizes_and_overlap() -> None:
              for f, z, sp in (("ubuntu_bold", 17, 0), ("ubuntu", 17, 0), ("dejavu_bold", 17, 0),
                               ("ubuntu_bold", 15, 0), ("ubuntu_bold", 17, 1), ("ubuntu_bold", 17, -1))}
     assert a in pages and len(pages) == 6
+    data.items[dt.date(2026, 5, 5)] = [Item("Meds", YELLOW)]
+    a = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 15), portrait=True,
+               show_times=True)
+    white = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 15), portrait=True,
+                   show_times=True, yellow_text="white")
+    assert white != a
 
 
 async def test_same_label_bands_merge(hass: HomeAssistant, fake_calendars) -> None:

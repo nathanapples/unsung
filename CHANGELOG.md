@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.2
+
+- New calendar setting **Text on yellow**: black (default) or white text inside filled yellow bubbles.
+
 ## 0.14.1
 
 - The calendar page now runs almost to the edge of the screen (6 px instead of 28 px), since the panel's white frame already acts as a border. The months get a little more room.
