@@ -17,7 +17,7 @@ BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 # normally (smooth edges), which reads best on the panel.
 RED, BLUE, GREEN = (255, 0, 0), (0, 0, 255), (0, 255, 0)
 # A warmer, golden yellow than the panel's own (which looks harsh); the panel mixes it.
-YELLOW = (245, 200, 0)
+YELLOW = (255, 220, 0)
 # Not inks: after drawing, these become a fine checkerboard of two inks.
 PURPLE, ORANGE = (128, 0, 128), (255, 128, 0)
 _MIXES = {PURPLE: (RED, BLUE), ORANGE: (RED, YELLOW)}
@@ -235,12 +235,12 @@ def _render(data, *, first_month, months, today, portrait, show_times, preview) 
     d = _LookDraw(im, looks)
 
     # The panel's own white frame is the border, so the page runs almost to the edge.
-    M, gx, gy = 6, 28, 14 if months == 12 else 24
+    M, MT, gx, gy = 12, 28, 28, 14 if months == 12 else 24  # sides and bottom, top
     bw = (W - 2 * M - (cols - 1) * gx) / cols
     s = min(bw / 7 / 97, 2.1)  # scale relative to the tuned year cell (~97 px wide)
 
     # Legend across the top: one pill per calendar, plus holidays.
-    top = M
+    top = MT
     legend = [(e[0], e[1], e[2] if len(e) > 2 else False) for e in data.legend]
     if data.holidays and legend:
         legend.append(("Holidays", data.holiday_color, data.holiday_outline))

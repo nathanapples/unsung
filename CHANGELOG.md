@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.3
+
+- Yellow is now a brighter gold (255, 220, 0), picked from a test sheet on a real panel, with black text.
+- Page margins: 12 px at the sides and bottom, and back to 28 px at the top.
+
 ## 0.14.2
 
 - New calendar setting **Text on yellow**: black (default) or white text inside filled yellow bubbles.
