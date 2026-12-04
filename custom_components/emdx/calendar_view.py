@@ -14,7 +14,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .calendar_render import BLACK, DEFAULT_STYLES, Band, CalendarData, Item, render, short_time, style
+from .calendar_render import (
+    BLACK,
+    Band,
+    DEFAULT_FONT,
+    DEFAULT_STYLES,
+    DEFAULT_TEXT_SIZE,
+    CalendarData,
+    Item,
+    render,
+    short_time,
+    style,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -291,7 +302,10 @@ async def async_render_page(
 
     def _draw(preview: bool) -> bytes:
         return render(data, first_month=first, months=months, today=today,
-                      portrait=portrait, show_times=show_times, preview=preview)
+                      portrait=portrait, show_times=show_times, preview=preview,
+                      font=cfg.get("font") or DEFAULT_FONT,
+                      text_size=int(cfg.get("text_size") or DEFAULT_TEXT_SIZE),
+                      letter_spacing=int(cfg.get("letter_spacing") or 0))
 
     try:
         png = await hass.async_add_executor_job(_draw, False)

@@ -73,11 +73,12 @@ Show your Home Assistant calendars on the panel: **Settings → Devices & servic
 6. **Dots beside the day number** (optional): days with an event in these calendars get a small coloured dot right of the number.
 7. **Weather forecast** (optional): the next 7 days, small, left of the day number.
 8. **To-do list** and **Second to-do list** (optional): any to-do lists in Home Assistant (Google Tasks, Local to-do, Shopping list…). Open items go in a box at the bottom, each under the list's own name, side by side (six items down a column, up to three columns). The box is only as tall as the longest list needs. Items with a due date also show on their day as an outlined bubble with a tick box; overdue ones show on today and are marked "!" in the box.
-9. **Colours:** one per calendar and for holidays: blue, green, red, yellow, black, purple or orange, filled or outlined. Purple and orange aren't panel inks, so the panel mixes them.
+9. **Font**, **Text size** and **Letter spacing:** Ubuntu Bold (default), Ubuntu or DejaVu Sans Bold; the event text size in pixels (17 by default, the whole-year view scales it down); and extra space between letters (below 0 fits more of each name).
+10. **Colours:** one per calendar and for holidays: blue, green, red, yellow, black, purple or orange, filled or outlined. Purple and orange aren't panel inks, so the panel mixes them.
 
 A page goes out right after you save. Change it with the calendar's ⚙ button on the integration page. Each calendar page gets its own device, linked under the panel, with an **Update calendar** button, a **Sent** time and a **Preview** of the page.
 
-Titles are shown exactly as named in your calendars, with short start times ("6p", "5:30p"), one per line in a coloured bubble. Lines and fills use the panel's inks exactly so they come out solid; the Preview shows the panel's real, duller colours. Events lasting several days are bars across the days. An event on two calendars is drawn once with a slanted end in the other calendar's colour. A legend at the top shows whose colour is whose.
+Titles are shown exactly as named in your calendars, with short start times ("6p", "5:30p"), one per line in a coloured bubble. Lines and fills use the panel's inks exactly so they come out solid; the Preview shows the panel's real, duller colours. Events lasting several days are bars across the days. An event on two calendars is drawn once with a slanted end in the other calendar's colour. A legend at the top shows whose colour is whose. Text is drawn solid, with no grey edges, which keeps it crisp on e-paper.
 
 ## Entities
 

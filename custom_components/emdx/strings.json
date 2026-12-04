@@ -245,6 +245,13 @@
         "purple_outline": "Purple (mixed) outline",
         "orange_outline": "Orange (mixed) outline"
       }
+    },
+    "calendar_font": {
+      "options": {
+        "ubuntu_bold": "Ubuntu Bold",
+        "ubuntu": "Ubuntu",
+        "dejavu_bold": "DejaVu Sans Bold"
+      }
     }
   },
   "services": {
@@ -374,7 +381,10 @@
             "dot_calendars": "Dots beside the day number",
             "weather": "Weather forecast",
             "todo_list_1": "To-do list",
-            "todo_list_2": "Second to-do list"
+            "todo_list_2": "Second to-do list",
+            "font": "Font",
+            "text_size": "Text size",
+            "letter_spacing": "Letter spacing"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
@@ -385,7 +395,10 @@
             "dot_calendars": "Optional. Days with an event in these calendars get a small dot in the calendar's colour, right of the number.",
             "weather": "Optional. The next 7 days' forecast, small, left of the day number.",
             "todo_list_1": "Optional. Its open items go in a box at the bottom under the list's own name. Items with a due date also show on their day with a tick box (overdue ones on today).",
-            "todo_list_2": "Optional. Shown next to the first list."
+            "todo_list_2": "Optional. Shown next to the first list.",
+            "font": "Ubuntu Bold is the easiest to read on the panel. Ubuntu is lighter; DejaVu Sans Bold is wider.",
+            "text_size": "Event text size in the three-month view (17 is the default). The whole-year view scales it down to fit. Bigger text fits less of each name.",
+            "letter_spacing": "Extra space between letters. Below 0 squeezes more of each name in; above 0 spreads letters apart."
           }
         },
         "reconfigure": {
@@ -399,7 +412,10 @@
             "dot_calendars": "Dots beside the day number",
             "weather": "Weather forecast",
             "todo_list_1": "To-do list",
-            "todo_list_2": "Second to-do list"
+            "todo_list_2": "Second to-do list",
+            "font": "Font",
+            "text_size": "Text size",
+            "letter_spacing": "Letter spacing"
           },
           "data_description": {
             "calendars": "Any calendars in Home Assistant. To include someone else's, add their calendar to Home Assistant first.",
@@ -410,7 +426,10 @@
             "dot_calendars": "Optional. Days with an event in these calendars get a small dot in the calendar's colour, right of the number.",
             "weather": "Optional. The next 7 days' forecast, small, left of the day number.",
             "todo_list_1": "Optional. Its open items go in a box at the bottom under the list's own name. Items with a due date also show on their day with a tick box (overdue ones on today).",
-            "todo_list_2": "Optional. Shown next to the first list."
+            "todo_list_2": "Optional. Shown next to the first list.",
+            "font": "Ubuntu Bold is the easiest to read on the panel. Ubuntu is lighter; DejaVu Sans Bold is wider.",
+            "text_size": "Event text size in the three-month view (17 is the default). The whole-year view scales it down to fit. Bigger text fits less of each name.",
+            "letter_spacing": "Extra space between letters. Below 0 squeezes more of each name in; above 0 spreads letters apart."
           }
         },
         "colors": {

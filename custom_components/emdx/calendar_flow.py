@@ -9,17 +9,28 @@ from homeassistant.config_entries import ConfigSubentryFlow, SubentryFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 
-from .calendar_render import COLORS, DEFAULT_STYLES, STYLES
+from .calendar_render import (
+    COLORS,
+    DEFAULT_FONT,
+    DEFAULT_LETTER_SPACING,
+    DEFAULT_STYLES,
+    DEFAULT_TEXT_SIZE,
+    FONTS,
+    STYLES,
+)
 from .calendar_view import VIEWS, calendar_name
 from .const import (
     CONF_CALENDARS,
     CONF_COLORS,
     CONF_DOT_CALENDARS,
     CONF_DOT_COLORS,
+    CONF_FONT,
     CONF_HOLIDAY_CALENDAR,
     CONF_HOLIDAY_COLOR,
     CONF_HOURS,
+    CONF_LETTER_SPACING,
     CONF_PRIVATE_CALENDARS,
+    CONF_TEXT_SIZE,
     CONF_TODO_LISTS,
     CONF_VIEW,
     CONF_WEATHER,
@@ -57,6 +68,17 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="todo")),
             vol.Optional("todo_list_2", description={"suggested_value": (list(current.get(CONF_TODO_LISTS) or []) + [None, None])[1]}):
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="todo")),
+            vol.Required(CONF_FONT, default=current.get(CONF_FONT, DEFAULT_FONT)): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=list(FONTS), translation_key="calendar_font")
+            ),
+            vol.Required(CONF_TEXT_SIZE, default=current.get(CONF_TEXT_SIZE, DEFAULT_TEXT_SIZE)):
+                selector.NumberSelector(selector.NumberSelectorConfig(
+                    min=12, max=22, step=1, mode=selector.NumberSelectorMode.SLIDER, unit_of_measurement="px"
+                )),
+            vol.Required(CONF_LETTER_SPACING, default=current.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING)):
+                selector.NumberSelector(selector.NumberSelectorConfig(
+                    min=-2, max=3, step=1, mode=selector.NumberSelectorMode.SLIDER, unit_of_measurement="px"
+                )),
         }
     )
 
@@ -70,6 +92,8 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     out[CONF_WEATHER] = out.get(CONF_WEATHER) or ""
     lists = [out.pop("todo_list_1", None), out.pop("todo_list_2", None)]
     out[CONF_TODO_LISTS] = list(dict.fromkeys(x for x in lists if x))
+    out[CONF_TEXT_SIZE] = int(out.get(CONF_TEXT_SIZE, DEFAULT_TEXT_SIZE))
+    out[CONF_LETTER_SPACING] = int(out.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING))
     return out
 
 

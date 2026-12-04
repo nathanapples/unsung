@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import calendar
+import contextvars
 import datetime as dt
 import io
 import os
@@ -82,17 +83,40 @@ class CalendarData:
     tasks_layout: str = "bottom"  # "bottom" strip, or "panel" in place of the last month
 
 
+# Text is drawn solid (no grey edges), which these hinted fonts keep crisp on e-paper.
+FONTS = {  # setting -> (event text, numbers and titles)
+    "ubuntu_bold": ("Ubuntu-Bold", "Ubuntu-Bold"),
+    "ubuntu": ("Ubuntu-Regular", "Ubuntu-Bold"),
+    "dejavu_bold": ("DejaVuSans-Bold", "DejaVuSans-Bold"),
+}
+DEFAULT_FONT = "ubuntu_bold"
+DEFAULT_TEXT_SIZE = 17  # event text in the three-month view, in pixels
+DEFAULT_LETTER_SPACING = 0
+# (font, text size, letter spacing) for the page being drawn. render() sets it.
+_style: contextvars.ContextVar = contextvars.ContextVar(
+    "emdx_style", default=(DEFAULT_FONT, DEFAULT_TEXT_SIZE, DEFAULT_LETTER_SPACING)
+)
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
 
 
 def _font(weight: str, size: float):
-    key = (weight, max(8, round(size)))
+    family = FONTS.get(_style.get()[0], FONTS[DEFAULT_FONT])
+    name = family[0] if weight in ("Medium", "Regular") else family[1]
+    key = (name, max(8, round(size)))
     if key not in _font_cache:
         try:
-            _font_cache[key] = ImageFont.truetype(os.path.join(_FONT_DIR, f"FiraSans-{weight}.ttf"), key[1])
+            _font_cache[key] = ImageFont.truetype(os.path.join(_FONT_DIR, f"{name}.ttf"), key[1])
         except OSError:
             _font_cache[key] = ImageFont.load_default(key[1])
     return _font_cache[key]
+
+
+def _ev(cell_w: float) -> float:
+    """Event text size for a day cell this wide: the chosen size in the three-month view,
+    scaled down to fit the narrower year view."""
+    size = _style.get()[1]
+    k = size / DEFAULT_TEXT_SIZE
+    return max(11.0 * k, min(cell_w * 0.086 * k, float(size)))
 
 
 def _fit(d: ImageDraw.ImageDraw, text: str, font, width: float) -> str:
@@ -161,7 +185,19 @@ def render(
     portrait: bool,
     show_times: bool,
     preview: bool = False,
+    font: str = DEFAULT_FONT,
+    text_size: int = DEFAULT_TEXT_SIZE,
+    letter_spacing: int = DEFAULT_LETTER_SPACING,
 ) -> bytes:
+    token = _style.set((font, int(text_size), int(letter_spacing)))
+    try:
+        return _render(data, first_month=first_month, months=months, today=today,
+                       portrait=portrait, show_times=show_times, preview=preview)
+    finally:
+        _style.reset(token)
+
+
+def _render(data, *, first_month, months, today, portrait, show_times, preview) -> bytes:
     """The page for the panel, or (preview=True) the same page drawn in the colours the inks
     really have on the panel, for the Preview in Home Assistant."""
     W, H = (PANEL_SHORT, PANEL_LONG) if portrait else (PANEL_LONG, PANEL_SHORT)
@@ -244,7 +280,7 @@ def _task_pill(d, box, text, font, color, outline, pad) -> None:
 
 def _tasks(d, x0, y0, w, h, tasks, s, measure=False, big=False, names=()):
     """A to-do box: each list in its own column, heading on top, items down the column."""
-    ev = max(11.0, min(w / 7 * 0.086, 17.0))  # same size as the calendar's event text
+    ev = _ev(w / 7)  # same size as the calendar's event text
     f_head, f_item, f_due = _font("Bold", ev * 1.15), _font("Medium", ev), _font("Bold", ev)
     line = round(ev * 1.55)
     groups: dict[str, list[tuple[str, str]]] = {n: [] for n in names}
@@ -343,12 +379,13 @@ def _icon(d, cx: float, cy: float, size: float, condition: str) -> None:
 
 
 class _LookDraw(ImageDraw.ImageDraw):
-    """Draws as usual, but swaps each ink for how it really looks (for the preview). Text and
-    shapes keep their normal smooth edges, so the preview looks like a clean screen render."""
+    """Draws solid text (with the chosen letter spacing) and, for the preview, swaps each ink
+    for how it really looks on the panel."""
 
     def __init__(self, im: Image.Image, looks: dict) -> None:
         super().__init__(im)
         self.looks = looks
+        self.fontmode = "1"  # solid text
 
     def look(self, c):
         return self.looks.get(c, c) if isinstance(c, tuple) else c
@@ -359,8 +396,23 @@ class _LookDraw(ImageDraw.ImageDraw):
                 kwargs[key] = self.look(kwargs[key])
         return kwargs
 
-    def text(self, xy, text, fill=None, *args, **kwargs):
-        return super().text(xy, text, self.look(fill), *args, **kwargs)
+    def textlength(self, text, font=None, *args, **kwargs):
+        n = super().textlength(text, font, *args, **kwargs)
+        sp = _style.get()[2]
+        return n + sp * (len(text) - 1) if sp and len(text) > 1 else n
+
+    def text(self, xy, text, fill=None, font=None, anchor=None, *args, **kwargs):
+        sp = _style.get()[2]
+        if not sp or len(text) < 2:
+            return super().text(xy, text, self.look(fill), font, anchor, *args, **kwargs)
+        # Letter spacing: place each letter where it normally goes, plus the extra space.
+        anchor = anchor or "la"
+        x, y = xy
+        x -= {"l": 0, "m": 0.5, "r": 1}[anchor[0]] * self.textlength(text, font)
+        for i, ch in enumerate(text):
+            cx = x + super().textlength(text[:i], font) + sp * i
+            super().text((round(cx), y), ch, self.look(fill), font, "l" + anchor[1], **kwargs)
+        return None
 
     def rectangle(self, xy, fill=None, outline=None, width=1):
         return super().rectangle(xy, self.look(fill), self.look(outline), width)
@@ -422,7 +474,7 @@ def _lanes(week: list[dt.date], month: int, bands: list[Band], first: list[Band]
 def _month(d, x0, y0, bw, bh, year, month, data, today, s, show_times, measure=False) -> float | None:
     cw = bw / 7
     f_month, f_wd = _font("ExtraBold", (34 if s < 1.2 else 26) * s), _font("Bold", (17 if s < 1.2 else 11) * s)
-    ev = max(11.0, min(cw * 0.086, 17.0))  # one line per event, small enough to fit most names
+    ev = _ev(cw)  # one line per event, small enough to fit most names
     ph = round(ev * 1.4)  # pill height
     row = ph + max(2, round(ev * 0.15))
     # Day numbers just taller than the bubble text, in a row the height of a bubble.

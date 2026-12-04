@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- New calendar text: **Ubuntu Bold**, drawn solid (no grey edges) so letters stay crisp on the panel. Picked from side-by-side tests on a real panel.
+- New calendar settings: **Font** (Ubuntu Bold, Ubuntu or DejaVu Sans Bold), **Text size** (12 to 22 px, 17 by default) and **Letter spacing** (-2 to +3 px). Day numbers, bubbles and the to-do box grow or shrink with the text size.
+- Bundles the Ubuntu fonts (Ubuntu Font Licence) and DejaVu Sans Bold (Bitstream Vera licence) in place of Fira Sans.
+
 ## 0.13.2
 
 - The calendar Preview is now drawn directly in the panel's real ink colours, with smooth text and solid yellow, instead of imitating the panel's dot pattern (which made text and yellow look speckled). What goes to the panel is unchanged.

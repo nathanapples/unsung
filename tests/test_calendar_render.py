@@ -59,6 +59,12 @@ def test_render_sizes_and_overlap() -> None:
     a = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 15), portrait=True, show_times=True)
     b = render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 15), portrait=True, show_times=True)
     assert a == b
+    # Each font, size and letter spacing draws a different page; text is solid ink only.
+    pages = {render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 15), portrait=True,
+                    show_times=True, font=f, text_size=z, letter_spacing=sp)
+             for f, z, sp in (("ubuntu_bold", 17, 0), ("ubuntu", 17, 0), ("dejavu_bold", 17, 0),
+                              ("ubuntu_bold", 15, 0), ("ubuntu_bold", 17, 1), ("ubuntu_bold", 17, -1))}
+    assert a in pages and len(pages) == 6
 
 
 async def test_same_label_bands_merge(hass: HomeAssistant, fake_calendars) -> None:
