@@ -398,7 +398,7 @@
             "todo_list_2": "Optional. Shown next to the first list.",
             "font": "Ubuntu Bold is the easiest to read on the panel. Ubuntu is lighter; DejaVu Sans Bold is wider.",
             "text_size": "Event text size in the three-month view (17 is the default). The whole-year view scales it down to fit. Bigger text fits less of each name.",
-            "letter_spacing": "Extra space between letters. Below 0 squeezes more of each name in; above 0 spreads letters apart."
+            "letter_spacing": "Extra space between letters, in half-pixel steps. Below 0 squeezes more of each name in (letters never touch: each keeps at least one pixel of white); above 0 spreads letters apart. -0.5 takes a pixel out of every other gap."
           }
         },
         "reconfigure": {
@@ -429,7 +429,7 @@
             "todo_list_2": "Optional. Shown next to the first list.",
             "font": "Ubuntu Bold is the easiest to read on the panel. Ubuntu is lighter; DejaVu Sans Bold is wider.",
             "text_size": "Event text size in the three-month view (17 is the default). The whole-year view scales it down to fit. Bigger text fits less of each name.",
-            "letter_spacing": "Extra space between letters. Below 0 squeezes more of each name in; above 0 spreads letters apart."
+            "letter_spacing": "Extra space between letters, in half-pixel steps. Below 0 squeezes more of each name in (letters never touch: each keeps at least one pixel of white); above 0 spreads letters apart. -0.5 takes a pixel out of every other gap."
           }
         },
         "colors": {

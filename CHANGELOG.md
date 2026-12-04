@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+
+- The calendar page now runs almost to the edge of the screen (6 px instead of 28 px), since the panel's white frame already acts as a border. The months get a little more room.
+- **Letter spacing** now goes in half-pixel steps (-0.5 takes a pixel out of every other gap). When tightening, letters never touch (each keeps at least one pixel of white) and the spaces between words stay full, so -1 fits more text without letters running together.
+
 ## 0.14.0
 
 - New calendar text: **Ubuntu Bold**, drawn solid (no grey edges) so letters stay crisp on the panel. Picked from side-by-side tests on a real panel.

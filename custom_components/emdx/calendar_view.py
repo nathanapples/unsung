@@ -305,7 +305,7 @@ async def async_render_page(
                       portrait=portrait, show_times=show_times, preview=preview,
                       font=cfg.get("font") or DEFAULT_FONT,
                       text_size=int(cfg.get("text_size") or DEFAULT_TEXT_SIZE),
-                      letter_spacing=int(cfg.get("letter_spacing") or 0))
+                      letter_spacing=float(cfg.get("letter_spacing") or 0))
 
     try:
         png = await hass.async_add_executor_job(_draw, False)

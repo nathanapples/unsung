@@ -91,7 +91,7 @@ FONTS = {  # setting -> (event text, numbers and titles)
 }
 DEFAULT_FONT = "ubuntu_bold"
 DEFAULT_TEXT_SIZE = 17  # event text in the three-month view, in pixels
-DEFAULT_LETTER_SPACING = 0
+DEFAULT_LETTER_SPACING = 0.0
 # (font, text size, letter spacing) for the page being drawn. render() sets it.
 _style: contextvars.ContextVar = contextvars.ContextVar(
     "emdx_style", default=(DEFAULT_FONT, DEFAULT_TEXT_SIZE, DEFAULT_LETTER_SPACING)
@@ -109,6 +109,24 @@ def _font(weight: str, size: float):
         except OSError:
             _font_cache[key] = ImageFont.load_default(key[1])
     return _font_cache[key]
+
+
+_ink_cache: dict[tuple[int, str], tuple[int, int]] = {}
+
+
+def _ink_edges(font, ch: str) -> tuple[int, int]:
+    """Left and right edge of a letter's solid ink, from where it is drawn. (font.getbbox
+    reports the letter's full advance, not its ink, so the letter is drawn to find out.)"""
+    key = (id(font), ch)
+    if key not in _ink_cache:
+        size = int(font.size * 3)
+        im = Image.new("1", (size, size), 0)
+        dr = ImageDraw.Draw(im)
+        dr.fontmode = "1"
+        dr.text((size // 3, size // 3), ch, fill=1, font=font, anchor="ls")
+        box = im.getbbox()
+        _ink_cache[key] = (box[0] - size // 3, box[2] - size // 3) if box else (0, 0)
+    return _ink_cache[key]
 
 
 def _ev(cell_w: float) -> float:
@@ -187,9 +205,9 @@ def render(
     preview: bool = False,
     font: str = DEFAULT_FONT,
     text_size: int = DEFAULT_TEXT_SIZE,
-    letter_spacing: int = DEFAULT_LETTER_SPACING,
+    letter_spacing: float = DEFAULT_LETTER_SPACING,
 ) -> bytes:
-    token = _style.set((font, int(text_size), int(letter_spacing)))
+    token = _style.set((font, int(text_size), float(letter_spacing)))
     try:
         return _render(data, first_month=first_month, months=months, today=today,
                        portrait=portrait, show_times=show_times, preview=preview)
@@ -209,7 +227,8 @@ def _render(data, *, first_month, months, today, portrait, show_times, preview) 
     im = Image.new("RGB", (W, H), looks.get(WHITE, WHITE))
     d = _LookDraw(im, looks)
 
-    M, gx, gy = 28, 28, 14 if months == 12 else 24
+    # The panel's own white frame is the border, so the page runs almost to the edge.
+    M, gx, gy = 6, 28, 14 if months == 12 else 24
     bw = (W - 2 * M - (cols - 1) * gx) / cols
     s = min(bw / 7 / 97, 2.1)  # scale relative to the tuned year cell (~97 px wide)
 
@@ -396,22 +415,43 @@ class _LookDraw(ImageDraw.ImageDraw):
                 kwargs[key] = self.look(kwargs[key])
         return kwargs
 
-    def textlength(self, text, font=None, *args, **kwargs):
-        n = super().textlength(text, font, *args, **kwargs)
+    def _letters(self, text, font) -> tuple[list[int], float]:
+        """Where each letter goes (whole pixels from the start) with the chosen letter spacing,
+        and the total width. Tightening never brings two letters closer than one pixel of white,
+        so only the letters with room to spare move in; spaces between words stay full. Half steps add up: -0.5 takes a pixel
+        out of every other gap."""
         sp = _style.get()[2]
-        return n + sp * (len(text) - 1) if sp and len(text) > 1 else n
+        xs: list[int] = []
+        extra = 0.0
+        prev_right = None
+        for i, ch in enumerate(text):
+            base = ImageDraw.ImageDraw.textlength(self, text[:i], font)
+            # Word gaps stay as they are, so words don't run together.
+            pos = base + extra + (sp if i and not ch.isspace() and not text[i - 1].isspace() else 0)
+            left, right = _ink_edges(font, ch)
+            if sp < 0 and prev_right is not None and not ch.isspace():
+                # Leave at least one white pixel after the previous letter (but never push
+                # a letter further right than it would sit with no spacing at all).
+                pos = max(pos, min(base + extra, prev_right + 1 - left))
+            extra = pos - base
+            x = round(pos)
+            xs.append(x)
+            prev_right = None if ch.isspace() else x + right
+        return xs, ImageDraw.ImageDraw.textlength(self, text, font) + extra
+
+    def textlength(self, text, font=None, *args, **kwargs):
+        if not _style.get()[2] or len(text) < 2:
+            return super().textlength(text, font, *args, **kwargs)
+        return self._letters(text, font)[1]
 
     def text(self, xy, text, fill=None, font=None, anchor=None, *args, **kwargs):
-        sp = _style.get()[2]
-        if not sp or len(text) < 2:
+        if not _style.get()[2] or len(text) < 2:
             return super().text(xy, text, self.look(fill), font, anchor, *args, **kwargs)
-        # Letter spacing: place each letter where it normally goes, plus the extra space.
         anchor = anchor or "la"
-        x, y = xy
-        x -= {"l": 0, "m": 0.5, "r": 1}[anchor[0]] * self.textlength(text, font)
-        for i, ch in enumerate(text):
-            cx = x + super().textlength(text[:i], font) + sp * i
-            super().text((round(cx), y), ch, self.look(fill), font, "l" + anchor[1], **kwargs)
+        xs, width = self._letters(text, font)
+        x0 = round(xy[0] - {"l": 0, "m": 0.5, "r": 1}[anchor[0]] * width)
+        for ch, x in zip(text, xs):
+            super().text((x0 + x, xy[1]), ch, self.look(fill), font, "l" + anchor[1], **kwargs)
         return None
 
     def rectangle(self, xy, fill=None, outline=None, width=1):

@@ -77,7 +77,7 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
                 )),
             vol.Required(CONF_LETTER_SPACING, default=current.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING)):
                 selector.NumberSelector(selector.NumberSelectorConfig(
-                    min=-2, max=3, step=1, mode=selector.NumberSelectorMode.SLIDER, unit_of_measurement="px"
+                    min=-2, max=3, step=0.5, mode=selector.NumberSelectorMode.SLIDER, unit_of_measurement="px"
                 )),
         }
     )
@@ -93,7 +93,7 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     lists = [out.pop("todo_list_1", None), out.pop("todo_list_2", None)]
     out[CONF_TODO_LISTS] = list(dict.fromkeys(x for x in lists if x))
     out[CONF_TEXT_SIZE] = int(out.get(CONF_TEXT_SIZE, DEFAULT_TEXT_SIZE))
-    out[CONF_LETTER_SPACING] = int(out.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING))
+    out[CONF_LETTER_SPACING] = float(out.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING))
     return out
 
 
