@@ -15,7 +15,6 @@ from .calendar_render import (
     DEFAULT_LETTER_SPACING,
     DEFAULT_STYLES,
     DEFAULT_TEXT_SIZE,
-    DEFAULT_YELLOW_TEXT,
     FONTS,
     STYLES,
 )
@@ -32,7 +31,6 @@ from .const import (
     CONF_LETTER_SPACING,
     CONF_PRIVATE_CALENDARS,
     CONF_TEXT_SIZE,
-    CONF_YELLOW_TEXT,
     CONF_TODO_LISTS,
     CONF_VIEW,
     CONF_WEATHER,
@@ -80,10 +78,6 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
             vol.Required(CONF_LETTER_SPACING, default=current.get(CONF_LETTER_SPACING, DEFAULT_LETTER_SPACING)):
                 selector.NumberSelector(selector.NumberSelectorConfig(
                     min=-2, max=3, step=0.5, mode=selector.NumberSelectorMode.SLIDER, unit_of_measurement="px"
-                )),
-            vol.Required(CONF_YELLOW_TEXT, default=current.get(CONF_YELLOW_TEXT, DEFAULT_YELLOW_TEXT)):
-                selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=["black", "white"], translation_key="yellow_text"
                 )),
         }
     )

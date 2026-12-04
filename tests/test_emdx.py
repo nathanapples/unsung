@@ -352,7 +352,7 @@ async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, f
         "calendars": ["calendar.home", "calendar.kid"], "holiday_calendar": "calendar.holidays",
         "view": "three_months", "hours": 6, "dot_calendars": ["calendar.trips"],
         "weather": "weather.home", "todo_list_1": "todo.my_tasks", "todo_list_2": "todo.groceries",
-        "font": "ubuntu", "text_size": 16, "letter_spacing": 1, "yellow_text": "white"})
+        "font": "ubuntu", "text_size": 16, "letter_spacing": 1})
     assert result["step_id"] == "colors"
     assert [str(k) for k in result["data_schema"].schema] == [
         "Nathan", "Sage", "holiday_color", "Trips · dots"]
@@ -367,7 +367,6 @@ async def test_add_calendar_under_panel(hass: HomeAssistant, panel: FakePanel, f
     assert sub.data["dot_colors"] == {"calendar.trips": "green"} and "day_colors" not in sub.data
     assert sub.data["todo_lists"] == ["todo.my_tasks", "todo.groceries"] and "todo_list_1" not in sub.data
     assert (sub.data["font"], sub.data["text_size"], sub.data["letter_spacing"]) == ("ubuntu", 16, 1)
-    assert sub.data["yellow_text"] == "white"
 
     sent_before = len(panel.download_urls)
     async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(seconds=3))

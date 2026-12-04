@@ -53,7 +53,6 @@ CONF_TODO_LISTS = "todo_lists"
 CONF_FONT = "font"
 CONF_TEXT_SIZE = "text_size"
 CONF_LETTER_SPACING = "letter_spacing"
-CONF_YELLOW_TEXT = "yellow_text"
 DEFAULT_HOURS = 6
 DEFAULT_VIEW = "three_months"
 DEFAULT_HOLIDAY_COLOR = "red_outline"

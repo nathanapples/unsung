@@ -96,8 +96,6 @@ DEFAULT_LETTER_SPACING = 0.0
 _style: contextvars.ContextVar = contextvars.ContextVar(
     "emdx_style", default=(DEFAULT_FONT, DEFAULT_TEXT_SIZE, DEFAULT_LETTER_SPACING)
 )
-DEFAULT_YELLOW_TEXT = "black"
-_yellow_text: contextvars.ContextVar = contextvars.ContextVar("emdx_yellow_text", default=DEFAULT_YELLOW_TEXT)
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
 
 
@@ -155,9 +153,7 @@ def short_time(t: dt.time) -> str:
 
 def _ink(color: tuple) -> tuple:
     """Text colour on a filled pill."""
-    if color == YELLOW:
-        return WHITE if _yellow_text.get() == "white" else BLACK
-    return WHITE
+    return BLACK if color == YELLOW else WHITE
 
 
 def _pill(d, box, text, font, color, *, outline=False, pad=0.0, also=()) -> None:
@@ -210,15 +206,12 @@ def render(
     font: str = DEFAULT_FONT,
     text_size: int = DEFAULT_TEXT_SIZE,
     letter_spacing: float = DEFAULT_LETTER_SPACING,
-    yellow_text: str = DEFAULT_YELLOW_TEXT,
 ) -> bytes:
     token = _style.set((font, int(text_size), float(letter_spacing)))
-    ytoken = _yellow_text.set(yellow_text)
     try:
         return _render(data, first_month=first_month, months=months, today=today,
                        portrait=portrait, show_times=show_times, preview=preview)
     finally:
-        _yellow_text.reset(ytoken)
         _style.reset(token)
 
 

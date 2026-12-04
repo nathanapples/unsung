@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.4
+
+- Removed the **Text on yellow** setting; text in yellow bubbles is always black.
+
 ## 0.14.3
 
 - Yellow is now a brighter gold (255, 220, 0), picked from a test sheet on a real panel, with black text.
