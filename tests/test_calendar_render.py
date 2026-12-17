@@ -65,6 +65,10 @@ def test_render_sizes_and_overlap() -> None:
              for f, z, sp in (("ubuntu_bold", 17, 0), ("ubuntu", 17, 0), ("dejavu_bold", 17, 0),
                               ("ubuntu_bold", 15, 0), ("ubuntu_bold", 17, 1), ("ubuntu_bold", 17, -1))}
     assert a in pages and len(pages) == 6
+    data.latest_first = True  # this month at the bottom: a different page
+    assert render(data, first_month=dt.date(2026, 5, 1), months=3, today=dt.date(2026, 5, 15), portrait=True,
+                  show_times=True) != a
+    data.latest_first = False
 
 
 async def test_same_label_bands_merge(hass: HomeAssistant, fake_calendars) -> None:

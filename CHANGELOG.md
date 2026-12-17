@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+- New calendar setting **Month order**: this month on top (as before), or this month at the bottom with the later months above it, so the current month sits just above the to-do box.
+
 ## 0.14.4
 
 - Removed the **Text on yellow** setting; text in yellow bubbles is always black.

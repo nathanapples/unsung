@@ -78,6 +78,7 @@ class CalendarData:
     weather: dict[dt.date, tuple[str, float | None, float | None]] = field(default_factory=dict)
     # Single-day events may sit on a multi-day bar on days where the bar shows no title.
     overlap: bool = False
+    latest_first: bool = False
     tasks: list[tuple[str, str]] = field(default_factory=list)  # (list name, item, due)
     task_lists: list[str] = field(default_factory=list)  # list names, in order, even if empty
     tasks_layout: str = "bottom"  # "bottom" strip, or "panel" in place of the last month
@@ -256,6 +257,8 @@ def _render(data, *, first_month, months, today, portrait, show_times, preview) 
     for _ in range(months):
         ym.append((y, m))
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    if data.latest_first:  # furthest month on top, this month at the bottom
+        ym.reverse()
     bottom = H - M
     if data.tasks and data.tasks_layout == "panel" and months > 1:
         # The task list takes the last month's place.

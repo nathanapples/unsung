@@ -19,6 +19,7 @@ from .calendar_render import DEFAULT_FONT, DEFAULT_LETTER_SPACING, DEFAULT_TEXT_
 from .const import (
     CONF_FONT,
     CONF_LETTER_SPACING,
+    CONF_MONTH_ORDER,
     CONF_TEXT_SIZE,
     CONF_CALENDARS,
     CONF_COLORS,
@@ -95,6 +96,7 @@ class CalendarPage:
                 "private_calendars": list(cfg.get(CONF_PRIVATE_CALENDARS) or []),
                 "holiday_calendar": cfg.get(CONF_HOLIDAY_CALENDAR) or None,
                 "view": cfg.get(CONF_VIEW, DEFAULT_VIEW),
+                "month_order": cfg.get(CONF_MONTH_ORDER, "this_month_first"),
                 "colors": dict(cfg.get(CONF_COLORS) or {}),
                 "holiday_color": cfg.get(CONF_HOLIDAY_COLOR) or DEFAULT_HOLIDAY_COLOR,
                 "dot_calendars": list(cfg.get(CONF_DOT_CALENDARS) or []),

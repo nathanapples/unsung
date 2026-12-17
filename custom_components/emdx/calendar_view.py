@@ -299,6 +299,7 @@ async def async_render_page(
     today = dt_util.now().date()
     data, first, months = await async_build_data(hass, cfg, today)
     show_times = bool(cfg.get("show_times", True))  # "6p Kitchen Party"
+    data.latest_first = cfg.get("month_order") == "this_month_last"
 
     def _draw(preview: bool) -> bytes:
         return render(data, first_month=first, months=months, today=today,

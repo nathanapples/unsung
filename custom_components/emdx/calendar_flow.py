@@ -29,6 +29,7 @@ from .const import (
     CONF_HOLIDAY_COLOR,
     CONF_HOURS,
     CONF_LETTER_SPACING,
+    CONF_MONTH_ORDER,
     CONF_PRIVATE_CALENDARS,
     CONF_TEXT_SIZE,
     CONF_TODO_LISTS,
@@ -37,6 +38,7 @@ from .const import (
     DEFAULT_HOLIDAY_COLOR,
     DEFAULT_HOURS,
     DEFAULT_VIEW,
+    MONTH_ORDERS,
 )
 
 
@@ -51,6 +53,10 @@ def _main_schema(current: dict[str, Any]) -> vol.Schema:
             vol.Required(CONF_VIEW, default=current.get(CONF_VIEW, DEFAULT_VIEW)): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=VIEWS, translation_key="calendar_view")
             ),
+            vol.Required(CONF_MONTH_ORDER, default=current.get(CONF_MONTH_ORDER, MONTH_ORDERS[0])):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=MONTH_ORDERS, translation_key="month_order"
+                )),
             vol.Required(CONF_HOURS, default=current.get(CONF_HOURS, DEFAULT_HOURS)): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=1, max=24, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="h"
